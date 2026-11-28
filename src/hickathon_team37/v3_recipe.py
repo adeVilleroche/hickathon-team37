@@ -9,7 +9,7 @@ feedback:
 
 The lexicon is first calibrated to the EmoBank dev mean/std, and so is the
 blend. ``blend_axis`` is restored unchanged from ``hybrid_targets`` (snapshot
-``ec06a40``). Offline, this rebuild matches the original 0.55 file at r = 0.94
+``1194c65``). Offline, this rebuild matches the original 0.55 file at r = 0.94
 on valence: 0.99 on English, 0.945 on French. The remainder comes from the old
 XGBoost step and embeddings that were later overwritten.
 """
