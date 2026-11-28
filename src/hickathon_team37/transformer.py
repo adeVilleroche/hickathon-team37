@@ -73,8 +73,8 @@ def build_vocab_and_matrix(texts: List[str], kv):
 class TextRegressionDataset(Dataset):
     def __init__(self, texts: List[str], targets: np.ndarray, vocab: dict, max_len: int = 128):
         self.vocab, self.max_len = vocab, max_len
-        self.texts = texts
-        self.targets = torch.tensor(targets, dtype=torch.float32)
+        self.texts = list(texts)
+        self.targets = torch.as_tensor(np.asarray(targets, dtype=np.float32))
 
     def __len__(self):
         return len(self.texts)
@@ -256,17 +256,23 @@ if __name__ == "__main__":
     #     targets.append([pos - neg, len(toks) / 5])
     # targets = np.array(targets, dtype=np.float32)
 
-    df = pd.read_csv("../data/dataset-fb-valence-arousal-anon.csv")
-    # clean up the nan
-    df = df.dropna(subset=["Anonymized Message", "Valence1", "Valence2", "Arousal1", "Arousal2"]).reset_index(drop=True)
-    texts = list(df['Anonymized Message'])
-    valence = (df['Valence1'] + df['Valence2']) / 2
-    arousal = (df['Arousal1'] + df['Arousal2']) / 2
+    # df = pd.read_csv("../data/dataset-fb-valence-arousal-anon.csv")
+    # # clean up the nan
+    # df = df.dropna(subset=["Anonymized Message", "Valence1", "Valence2", "Arousal1", "Arousal2"]).reset_index(drop=True)
+    # texts = list(df['Anonymized Message'])
+    # valence = (df['Valence1'] + df['Valence2']) / 2
+    # arousal = (df['Arousal1'] + df['Arousal2']) / 2
+    # targets = np.stack([valence.to_numpy(), arousal.to_numpy()], axis = 1)
+    df = pd.read_csv("../data/emobank.csv")
+    df = df.dropna(subset=["text", "V", "A"]).reset_index(drop=True)
+    texts = df['text']
+    valence = df['V']
+    arousal = df['A']
     targets = np.stack([valence.to_numpy(), arousal.to_numpy()], axis = 1)
 
     # Standardise targets (important for multi-output regression with different scales)
-    mu, sd = targets.mean(0), targets.std(0)
-    targets = (targets - mu) / sd
+    # mu, sd = targets.mean(0), targets.std(0)
+    # targets = (targets - mu) / sd
 
     # Use pretrained=True for real work (Google News 300d); small self-trained w2v keeps the demo fast
     kv = load_word2vec(texts, pretrained=True, dim=100)
