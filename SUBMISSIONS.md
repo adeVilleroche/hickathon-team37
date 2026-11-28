@@ -11,6 +11,8 @@ file. Fill in the score once the leaderboard returns it.
 | 3 | `v4_bridge_2e47343.csv` | `2e47343` | `run_pipeline.py --workers 12 --compare-regressor` (defaults: word2vec, TF-IDF bridge for French, no `--per-language`) | 0.579 / 0.337 | V 0.50 / A 0.48 | `29d26d17cddef51b431759030776ca95` |
 | 4 | `lb_shift.csv` (deleted) | `07505c9` | Diagnostic scale probe: V = 0.6·old + 0.4·new, A = new; mean +0.75·std | n/a | V 0.44 / A not submitted | `1e65b2d0442537d58c946ff709cf5821` |
 | 5 | `lb_scale.csv` (deleted) | `07505c9` | Diagnostic scale probe: same blends, std × 0.5 | n/a | V 0.48 / A not submitted | `9fcff846663e11902be4a69047bf874f` |
+| 6 | `v5_03d75aa.csv` | `03d75aa` | `final_submission`: V = 0.5·z(v3 recipe) + 0.5·z(v4), A = v4; EmoBank dev scale | n/a (ensemble of versions) | _pending_ | `8b8e77e757fb19a062f5d7b35acd4b04` |
+| 7 | `v6_03d75aa.csv` | `03d75aa` | as v5, with chunk-level (per-sentence, word-weighted) EmoBank embedding/TF-IDF in the v4 blend | n/a | _pending_ | `b0f8b7402c3d17bc7e56bec653297f2e` |
 
 Scores are given as valence / arousal, per axis.
 
@@ -30,6 +32,13 @@ since v3). They use only weights fitted on EmoBank or set by design, and pick
 between full pipeline versions by their leaderboard score.
 
 ## Notes
+
+- v5 and v6 were built from artifacts trained before 23:06 on 28 Nov. An
+  accidental rerun then overwrote the word2vec model files
+  (`outputs/embeddings_w2v/*.model`). That stage's cache marker was deleted,
+  so the next `run_pipeline.py` run retrains the whole chain consistently.
+  Because word2vec is nondeterministic, rebuilt files will differ slightly,
+  mainly on arousal.
 
 - Submission 3 is the direct v4 blend, with no regressor on top. Valence
   and arousal are rescaled to the EmoBank dev mean/std (0.4905 / 0.0850 and
