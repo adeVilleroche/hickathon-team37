@@ -8,7 +8,13 @@ file. Fill in the score once the leaderboard returns it.
 |---|---|---|---|---|---|---|
 | 1 | (not kept) "s2" v2 lexicon blend | `21e8420` | v2 lexicon proxy + XGBoost | n/a | 0.32 | n/a |
 | 2 | `v3_0.55_baseline.csv` | `9c69f44` | v3 hybrid (Word2Vec), XGBoost on targets, EmoBank mean/std rescale | n/a (not recorded) | 0.55 | `d50c3835ab89dfe4f03cfd10cbeada75` |
-| 3 | `v4_bridge_2e47343.csv` | `2e47343` | `run_pipeline.py --workers 12 --compare-regressor` (defaults: word2vec, TF-IDF bridge for French, no `--per-language`) | 0.579 / 0.337 | _pending_ | `29d26d17cddef51b431759030776ca95` |
+| 3 | `v4_bridge_2e47343.csv` | `2e47343` | `run_pipeline.py --workers 12 --compare-regressor` (defaults: word2vec, TF-IDF bridge for French, no `--per-language`) | 0.579 / 0.337 | V 0.50 / A 0.48 | `29d26d17cddef51b431759030776ca95` |
+| 4 | `lb_shift.csv` | see `leaderboard.json` | Phase 1 scale probe: V = 0.6·old + 0.4·new, A = new; mean +0.75·std | n/a (probe) | _pending_ | `1e65b2d0442537d58c946ff709cf5821` |
+| 5 | `lb_scale.csv` | see `leaderboard.json` | Phase 1 scale probe: same blends, std × 0.5 | n/a (probe) | _pending_ | `9fcff846663e11902be4a69047bf874f` |
+
+Scores are given as valence / arousal, per axis. From submission 4 on, every
+recipe (blend weights, mean, std) is in `leaderboard.json`. Record scores with
+`python -m hickathon_team37.leaderboard_blend record --name <name> --valence X --arousal Y`.
 
 ## Notes
 
