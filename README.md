@@ -26,8 +26,8 @@ curl -L https://raw.githubusercontent.com/JULIELab/EmoBank/master/corpus/emobank
 ## Run
 
 ```sh
-uv run python run_pipeline.py --workers 8 --compare-regressor
-# submission: outputs/targets_v4/submission_direct.csv
+uv run python run_pipeline.py --workers 8              # v5: outputs/final/submission.csv
+uv run python run_pipeline.py --workers 8 --chunked    # also v6: outputs/final_v6/submission.csv
 ```
 
 Each stage writes `.stage.json` with the command it ran. It is reused only
@@ -42,7 +42,11 @@ of it Word2Vec training.
 | tfidf_bridge | `tfidf_bridge` | `outputs/tfidf_bridge/`: TF-IDF predictions for French rows, from a model trained on English rows |
 | emobank_portable | `emobank_portable` | `outputs/emobank_portable/`: EmoBank models on the organizer-style NRC/context features |
 | blend | `blend_targets` | `outputs/targets_v4/`: v4 targets, `submission_direct.csv`, `blend_report.json` |
-| compare | `compare_regressor` | `outputs/targets_v4/regressor/comparison.json` |
+| compare | `compare_regressor` | `outputs/targets_v4/regressor/comparison.json` (with `--compare-regressor`) |
+| sentence_lexicon | `sentence_lexicon` | `outputs/components/sentence_lexicon_test.csv`: native-language, negation-aware sentence lexicon scores |
+| final | `final_submission` | `outputs/final/submission.csv`: the v5 submission |
+| chunk_scores | `chunk_scores` | `outputs/chunk_scores/test_pred.csv`: EmoBank models applied per sentence (with `--chunked`) |
+| blend_v6 / final_v6 | `blend_targets`, `final_submission` | `outputs/targets_v6/`, `outputs/final_v6/submission.csv` (with `--chunked`) |
 
 Useful blend flags (`run_pipeline.py` passes them through):
 - `--components`: choose which components to blend.
@@ -111,6 +115,51 @@ blend. The submission is therefore the direct blend.
 
 `outputs/baseline_055/` keeps the 0.55 submission and its predictions,
 read-only.
+
+## Final submission (v5) and chunk-level scoring (v6)
+
+Leaderboard comparison of whole pipeline versions showed they are
+complementary:
+
+| Version | Valence | Arousal |
+|---|---|---|
+| v3 | 0.55 | 0.35 |
+| v4 | 0.50 | 0.48 |
+
+v3 wins valence through its native French, negation-aware sentence lexicon;
+v4 wins arousal through its EmoBank TF-IDF and embedding models.
+
+`final_submission` therefore builds v5 as follows:
+- **Valence:** an equal-weight average of the standardised v3 recipe
+  (`v3_recipe`, rebuilt from the pipeline: r = 0.94 with the original 0.55
+  file) and the v4 blend.
+- **Arousal:** v4 alone.
+- **Scale:** both axes are rescaled to the EmoBank dev mean/std.
+
+The 0.5 share is an a-priori equal weight, never tuned on scores.
+
+v6 (`--chunked`) is the same combination built on a v4 blend whose EmoBank
+embedding and TF-IDF scores are computed per sentence and averaged per
+speech, weighted by word count (`chunk_scores`). The target is named "chunks
+weighted mean", while EmoBank models are trained on single sentences. Since
+EmoBank items are single sentences, chunk-level and speech-level scoring are
+identical there, so v6 can only be judged on the leaderboard: keep it per
+axis only if it beats v5.
+
+**Where every number comes from.** No weight or scale in the pipeline is
+derived from leaderboard scores:
+- the output mean/std come from EmoBank dev labels, the calibration fixed
+  since v3;
+- the v3 weights were hand-set in v3;
+- the v4/v6 weights are NNLS fits on EmoBank dev;
+- the valence share is fixed at 0.5.
+
+Leaderboard scores are used only to choose between whole versions.
+
+Two diagnostic probes were submitted to estimate the target's mean and std
+from leaderboard scores (see `SUBMISSIONS.md`). We then judged that fitting
+anything that way is probably against Art. 7 bis (v), so their files and
+tooling were removed, and nothing in the pipeline uses their results.
 
 ## Limitations
 

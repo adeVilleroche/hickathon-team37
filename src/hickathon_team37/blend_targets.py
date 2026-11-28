@@ -60,6 +60,13 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="tfidf_bridge output: French rows take the bridge prediction as their TF-IDF component.",
     )
+    parser.add_argument(
+        "--chunk-dir",
+        type=Path,
+        default=None,
+        help="chunk_scores output: chunk-level embedding/TF-IDF scores replace the speech-level ones (Phase 3, v6).",
+    )
+    parser.add_argument("--splits", nargs="+", choices=("train", "test"), default=["train", "test"])
     parser.add_argument("--per-language", action="store_true")
     return parser.parse_args()
 
@@ -130,6 +137,16 @@ def load_competition(args: argparse.Namespace, split: str) -> pd.DataFrame:
                 **{f"emo_tfidf_{axis}": f"tfidf_{axis}" for axis in AXES},
             }
         )
+        if args.chunk_dir is not None:
+            chunk_path = args.chunk_dir / f"{split}_pred.csv"
+            if not chunk_path.exists():
+                raise FileNotFoundError(f"--chunk-dir has no {split} scores ({chunk_path}); pass --splits test")
+            proxy = pd.read_csv(chunk_path, usecols=keep).rename(
+                columns={
+                    **{f"emo_emb_{axis}": f"embedding_{axis}" for axis in AXES},
+                    **{f"emo_tfidf_{axis}": f"tfidf_{axis}" for axis in AXES},
+                }
+            )
         frame = frame.merge(proxy, on="id", how="left", validate="one_to_one")
         french = frame["source"].isin(FRENCH_SOURCES)
         if args.tfidf_bridge_dir is not None:
@@ -220,9 +237,10 @@ def main() -> None:
         "per_language": args.per_language,
         "tfidf_french": args.tfidf_french,
         "tfidf_bridge": str(args.tfidf_bridge_dir) if args.tfidf_bridge_dir else None,
+        "chunk_dir": str(args.chunk_dir) if args.chunk_dir else None,
         "axes": blends,
     }
-    for split in ("train", "test"):
+    for split in args.splits:
         frame = load_competition(args, split)
         if split == "test" and args.tfidf_bridge_dir is not None and "tfidf" in names:
             summary["english_rehearsal"] = english_rehearsal(frame, names, blends)

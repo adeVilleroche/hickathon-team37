@@ -9,17 +9,25 @@ file. Fill in the score once the leaderboard returns it.
 | 1 | (not kept) "s2" v2 lexicon blend | `21e8420` | v2 lexicon proxy + XGBoost | n/a | 0.32 | n/a |
 | 2 | `v3_0.55_baseline.csv` | `9c69f44` | v3 hybrid (Word2Vec), XGBoost on targets, EmoBank mean/std rescale | n/a (not recorded) | 0.55 | `d50c3835ab89dfe4f03cfd10cbeada75` |
 | 3 | `v4_bridge_2e47343.csv` | `2e47343` | `run_pipeline.py --workers 12 --compare-regressor` (defaults: word2vec, TF-IDF bridge for French, no `--per-language`) | 0.579 / 0.337 | V 0.50 / A 0.48 | `29d26d17cddef51b431759030776ca95` |
-| 4 | `lb_shift.csv` | see `leaderboard.json` | Phase 1 scale probe: V = 0.6·old + 0.4·new, A = new; mean +0.75·std | n/a (probe) | V 0.44 / A not submitted | `1e65b2d0442537d58c946ff709cf5821` |
-| 5 | `lb_scale.csv` | see `leaderboard.json` | Phase 1 scale probe: same blends, std × 0.5 | n/a (probe) | V 0.48 / A not submitted | `9fcff846663e11902be4a69047bf874f` |
-| 6 | `lb_opt1.csv` | see `leaderboard.json` | Solved optimum: V = old/new blend at target scale (mean 0.4857, std 0.0819); A = new (reference scale) | predicted V 0.589 / A 0.480 | _pending_ | `f267271292de5a15ea9130699121e864` |
-| 7 | `lb_p1.csv` | see `leaderboard.json` | Phase 2 probe: optimum + 10% `old_fr` (V), + 10% `v4_tfidf` (A) | if nothing new: V 0.580 / A 0.473 | _pending_ | `619c61d3344eb3239f0854a2096d2782` |
+| 4 | `lb_shift.csv` (deleted) | `07505c9` | Diagnostic scale probe: V = 0.6·old + 0.4·new, A = new; mean +0.75·std | n/a | V 0.44 / A not submitted | `1e65b2d0442537d58c946ff709cf5821` |
+| 5 | `lb_scale.csv` (deleted) | `07505c9` | Diagnostic scale probe: same blends, std × 0.5 | n/a | V 0.48 / A not submitted | `9fcff846663e11902be4a69047bf874f` |
 
-Phase 1 result (valence): the target's mean is 0.486 and its std is 0.082, close to
-the EmoBank reference already used, so scale calibration adds at most 0.0035.
+Scores are given as valence / arousal, per axis.
 
-Scores are given as valence / arousal, per axis. From submission 4 on, every
-recipe (blend weights, mean, std) is in `leaderboard.json`. Record scores with
-`python -m hickathon_team37.leaderboard_blend record --name <name> --valence X --arousal Y`.
+## Disclosure: leaderboard probes
+
+Submissions 4 and 5 were probes, designed to estimate the hidden target's mean
+and standard deviation from leaderboard scores. We then judged that fitting
+weights or scale that way is probably against Art. 7 bis (v), which forbids
+reconstituting the target variables. So:
+- the probe files and the tooling that wrote them were deleted (the code
+  remains in git history, commits `07505c9`, `94a7652`, `5d158cc`);
+- two further files built from the probe results were never submitted;
+- nothing in the final pipeline uses a number derived from them.
+
+The final submissions take their scale from EmoBank's dev labels (fixed
+since v3). They use only weights fitted on EmoBank or set by design, and pick
+between full pipeline versions by their leaderboard score.
 
 ## Notes
 
