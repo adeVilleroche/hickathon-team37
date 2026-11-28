@@ -13,6 +13,7 @@ file. Fill in the score once the leaderboard returns it.
 | 5 | `lb_scale.csv` (deleted) | `07505c9` | Diagnostic scale probe: same blends, std × 0.5 | n/a | V 0.48 / A not submitted | `9fcff846663e11902be4a69047bf874f` |
 | 6 | `v5_03d75aa.csv` | `03d75aa` | `final_submission`: V = 0.5·z(v3 recipe) + 0.5·z(v4), A = v4; EmoBank dev scale | n/a (ensemble of versions) | not submitted (A = v4 = 0.48; V close to v6) | `8b8e77e757fb19a062f5d7b35acd4b04` |
 | 7 | `v6_03d75aa.csv` | `03d75aa` | as v5, with chunk-level (per-sentence, word-weighted) EmoBank embedding/TF-IDF in the v4 blend | n/a | V 0.56 / A 0.51 (**current best**) | `b0f8b7402c3d17bc7e56bec653297f2e` |
+| 8 | `v7_262230f.csv` | `262230f` | `--teacher-v7`: V = 0.5·z(v3 recipe) + 0.5·z(stacked teacher), A = stacked teacher; both per sentence | 0.617 / 0.471 (teacher) | _pending_ | `3dbd35640045ae091ed71e0f8fec4a63` |
 
 Scores are given as valence / arousal, per axis.
 
