@@ -31,4 +31,10 @@ Download and place all data files in a `data` subdirectory of this dir
 
 ## Code
 
-TODO
+Train the transformer model with
+```
+python -m hickathon_team37.transformer
+```
+(ideally in the `runs`folder)
+
+Then `predict_new_splits.ipynb` runs inference on 1000 lines of test dataset and plots correlation with mean A and V
