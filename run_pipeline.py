@@ -16,6 +16,10 @@ With --chunked (Phase 3):
 9. chunk_scores      EmoBank models applied per sentence, word-weighted per speech
 10. blend_v6         v4 blend with chunk-level embedding/TF-IDF (test split)
 11. final_v6         the v5 combination built on v6 (outputs/final_v6/submission.csv)
+With --teacher-v7 (Bet 1):
+12. teacher_v7       stacked EmoBank teacher (word+char TF-IDF, SIF, portable+punctuation)
+                     applied per sentence (outputs/targets_v7)
+13. final_v7         the v5 combination built on the teacher (outputs/final_v7/submission.csv)
 
 Each stage writes ``.stage.json`` with the exact command it ran. A stage is
 re-run when its command changes, when an upstream stage re-ran, or when named
@@ -32,7 +36,7 @@ from pathlib import Path
 
 STAGES = (
     "embeddings", "emobank_proxy", "tfidf_bridge", "emobank_portable", "blend", "compare",
-    "sentence_lexicon", "final", "chunk_scores", "blend_v6", "final_v6",
+    "sentence_lexicon", "final", "chunk_scores", "blend_v6", "final_v6", "teacher_v7", "final_v7",
 )
 
 
@@ -74,6 +78,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--chunk-dir", type=Path, default=Path("outputs/chunk_scores"))
     parser.add_argument("--targets-v6-dir", type=Path, default=Path("outputs/targets_v6"))
     parser.add_argument("--final-v6-dir", type=Path, default=Path("outputs/final_v6"))
+    parser.add_argument("--teacher-v7", action="store_true", help="also build v7 (stronger stacked EmoBank teacher)")
+    parser.add_argument("--targets-v7-dir", type=Path, default=Path("outputs/targets_v7"))
+    parser.add_argument("--final-v7-dir", type=Path, default=Path("outputs/final_v7"))
     parser.add_argument("--force", nargs="*", choices=STAGES, default=[])
     return parser.parse_args()
 
@@ -255,6 +262,27 @@ def main() -> None:
             ran_v6 or ran_lexicon or "final_v6" in forced,
         )
         print(f"submission (v6): {args.final_v6_dir / 'submission.csv'}", flush=True)
+
+    if args.teacher_v7:
+        teacher = [
+            python, "-m", "hickathon_team37.emobank_teacher",
+            "--data-dir", str(args.data_dir),
+            "--lexicon-dir", str(args.lexicon_dir),
+            "--emobank-path", str(args.emobank_path),
+            "--embeddings-dir", str(args.embeddings_dir),
+            "--reference", str(args.emobank_dir / "calibration.json"),
+            "--output-dir", str(args.targets_v7_dir),
+        ]
+        if args.max_rows is not None:
+            teacher += ["--max-rows", str(args.max_rows)]
+        ran_teacher = run_stage("teacher_v7", teacher, args.targets_v7_dir, ran_upstream or "teacher_v7" in forced)
+        run_stage(
+            "final_v7",
+            final_command(args.targets_v7_dir, args.final_v7_dir),
+            args.final_v7_dir,
+            ran_teacher or ran_lexicon or "final_v7" in forced,
+        )
+        print(f"submission (v7): {args.final_v7_dir / 'submission.csv'}", flush=True)
 
 
 if __name__ == "__main__":

@@ -146,6 +146,20 @@ EmoBank items are single sentences, chunk-level and speech-level scoring are
 identical there, so v6 can only be judged on the leaderboard: keep it per
 axis only if it beats v5.
 
+**v7 (`--teacher-v7`, `emobank_teacher`)** replaces the v4 blend with a
+stronger EmoBank teacher, scored per sentence:
+- **Components:** a word+char TF-IDF Ridge on punctuation-free text, a Ridge
+  on SIF-weighted word2vec vectors, and LightGBM on the portable features plus
+  punctuation cues.
+- **Stacking:** the three are combined by a Ridge fitted on 5-fold
+  out-of-fold predictions over EmoBank train+dev.
+- **EmoBank test CCC:** 0.617 / 0.471, against 0.579 / 0.337 for the v4
+  blend.
+- **Punctuation on competition text:** each cue is replaced by its
+  within-source percentile, mapped onto EmoBank's distribution. Raw "!"
+  density is 10× EmoBank's in French transcripts and zero in US Congress
+  text.
+
 **Where every number comes from.** No weight or scale in the pipeline is
 derived from leaderboard scores:
 - the output mean/std come from EmoBank dev labels, the calibration fixed
