@@ -3,10 +3,12 @@
 Stages:
 1. embeddings        monolingual Word2Vec models + Procrustes alignment
 2. emobank_proxy     EmoBank TF-IDF and cross-lingual embedding regressors
-3. emobank_portable  EmoBank regressors on the organizers' English-space NRC features
-4. blend             v4 targets: NNLS weights fitted on EmoBank dev human labels;
+3. tfidf_bridge      French TF-IDF component predicted from the organizers'
+                     translation-side features (trained on English rows)
+4. emobank_portable  EmoBank regressors on the organizers' English-space NRC features
+5. blend             v4 targets: NNLS weights fitted on EmoBank dev human labels;
                      writes the direct submission
-5. compare           (optional) regressor-on-proxy vs direct proxy, scored on EmoBank test
+6. compare           (optional) regressor-on-proxy vs direct proxy, scored on EmoBank test
 
 Each stage writes ``.stage.json`` with the exact command it ran. A stage is
 re-run when its command changes, when an upstream stage re-ran, or when named
@@ -21,7 +23,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-STAGES = ("embeddings", "emobank_proxy", "emobank_portable", "blend", "compare")
+STAGES = ("embeddings", "emobank_proxy", "tfidf_bridge", "emobank_portable", "blend", "compare")
 
 
 def parse_args() -> argparse.Namespace:
@@ -32,6 +34,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--embeddings-dir", type=Path, default=Path("outputs/embeddings_w2v"))
     parser.add_argument("--emobank-dir", type=Path, default=Path("outputs/emobank_w2v"))
     parser.add_argument("--portable-dir", type=Path, default=Path("outputs/emobank_portable"))
+    parser.add_argument("--bridge-dir", type=Path, default=Path("outputs/tfidf_bridge"))
     parser.add_argument("--targets-dir", type=Path, default=Path("outputs/targets_v4"))
     parser.add_argument("--model-type", choices=("word2vec", "fasttext"), default="word2vec")
     parser.add_argument("--emb-dim", type=int, default=100)
@@ -46,7 +49,12 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Blend components (lexicon portable_ridge portable_lgbm embedding tfidf). Default: all.",
     )
-    parser.add_argument("--tfidf-french", action="store_true")
+    parser.add_argument(
+        "--tfidf-french",
+        action="store_true",
+        help="Use dictionary-translated TF-IDF on French rows instead of the bridge.",
+    )
+    parser.add_argument("--no-tfidf-bridge", action="store_true", help="French rows skip TF-IDF entirely.")
     parser.add_argument("--per-language", action="store_true")
     parser.add_argument("--compare-regressor", action="store_true")
     parser.add_argument("--force", nargs="*", choices=STAGES, default=[])
@@ -103,6 +111,20 @@ def main() -> None:
         args.emobank_dir,
         ran or "emobank_proxy" in forced,
     )
+    use_bridge = not (args.tfidf_french or args.no_tfidf_bridge)
+    ran_bridge = False
+    if use_bridge:
+        ran_bridge = run_stage(
+            "tfidf_bridge",
+            [
+                python, "-m", "hickathon_team37.tfidf_bridge", *common,
+                "--emobank-dir", str(args.emobank_dir),
+                "--output-dir", str(args.bridge_dir),
+            ],
+            args.bridge_dir,
+            ran or "tfidf_bridge" in forced,
+        )
+    ran = ran or ran_bridge
     ran_portable = run_stage(
         "emobank_portable",
         [
@@ -124,6 +146,8 @@ def main() -> None:
         blend += ["--components", *args.components]
     if args.tfidf_french:
         blend.append("--tfidf-french")
+    elif use_bridge:
+        blend += ["--tfidf-bridge-dir", str(args.bridge_dir)]
     if args.per_language:
         blend.append("--per-language")
     ran = run_stage("blend", blend, args.targets_dir, ran or ran_portable or "blend" in forced)

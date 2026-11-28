@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from hickathon_team37 import portable_features as pf
-from hickathon_team37.blend_targets import apply_blend, fit_blend, rescale
+from hickathon_team37.blend_targets import apply_blend, english_rehearsal, fit_blend, rescale
 
 
 class PortableFeatureTests(unittest.TestCase):
@@ -71,6 +71,22 @@ class BlendTests(unittest.TestCase):
         frame.loc[:9, "noise_valence"] = np.nan
         values = apply_blend(frame, ["good", "noise"], "valence", blend)
         self.assertTrue(np.isfinite(values).all())
+
+    def test_rehearsal_scores_bridge_against_real_tfidf(self) -> None:
+        frame = self.frame.rename(columns={"good_valence": "tfidf_valence"})
+        frame["arousal"] = frame["valence"]
+        frame["tfidf_arousal"] = frame["tfidf_valence"]
+        frame["noise_arousal"] = frame["noise_valence"]
+        blends = {axis: fit_blend(frame, ["tfidf", "noise"], axis) for axis in ("valence", "arousal")}
+        test = frame[frame["split"] == "test"].copy()
+        test["source"] = "uk_commons"
+        test["bridge_trained_on"] = False
+        for axis in ("valence", "arousal"):
+            test[f"tfidf_real_{axis}"] = test[f"tfidf_{axis}"]
+            test[f"tfidf_bridge_{axis}"] = test[f"tfidf_{axis}"]  # a perfect bridge
+        report = english_rehearsal(test, ["tfidf", "noise"], blends)
+        self.assertAlmostEqual(report["valence"]["r_bridge_vs_real"], 1.0, places=10)
+        self.assertLess(report["valence"]["r_none_vs_real"], 0.9)
 
     def test_per_language_rescale_aligns_sources(self) -> None:
         values = np.concatenate([np.full(50, 0.2), np.full(50, 0.8)]) + np.tile(np.linspace(-0.01, 0.01, 50), 2)

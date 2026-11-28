@@ -54,6 +54,12 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Use the dictionary-translated TF-IDF prediction on French rows (off: French rows skip TF-IDF).",
     )
+    parser.add_argument(
+        "--tfidf-bridge-dir",
+        type=Path,
+        default=None,
+        help="tfidf_bridge output: French rows take the bridge prediction as their TF-IDF component.",
+    )
     parser.add_argument("--per-language", action="store_true")
     return parser.parse_args()
 
@@ -125,8 +131,15 @@ def load_competition(args: argparse.Namespace, split: str) -> pd.DataFrame:
             }
         )
         frame = frame.merge(proxy, on="id", how="left", validate="one_to_one")
-        if not args.tfidf_french:
-            french = frame["source"].isin(FRENCH_SOURCES)
+        french = frame["source"].isin(FRENCH_SOURCES)
+        if args.tfidf_bridge_dir is not None:
+            bridge = pd.read_csv(args.tfidf_bridge_dir / f"{split}_pred.csv")
+            bridge = bridge[["id", "bridge_trained_on", *(f"tfidf_bridge_{axis}" for axis in AXES)]]
+            frame = frame.merge(bridge, on="id", how="left", validate="one_to_one")
+            for axis in AXES:
+                frame[f"tfidf_real_{axis}"] = frame[f"tfidf_{axis}"]
+                frame.loc[french, f"tfidf_{axis}"] = frame.loc[french, f"tfidf_bridge_{axis}"]
+        elif not args.tfidf_french:
             for axis in AXES:
                 frame.loc[french, f"tfidf_{axis}"] = np.nan
     return frame
@@ -153,6 +166,30 @@ def apply_blend(frame: pd.DataFrame, names: list[str], axis: str, blend: dict[st
     return center + np.sum(np.nan_to_num(values - center) * row_weights * scale, axis=1)
 
 
+def english_rehearsal(frame: pd.DataFrame, names: list[str], blends: dict[str, dict[str, object]]) -> dict[str, object]:
+    """Replay the French situation on English rows the bridge never trained on.
+
+    Compares, against the blend built with the real TF-IDF prediction, the blend
+    with the bridge in its place (what French rows get with the bridge) and the
+    blend without TF-IDF (what French rows get otherwise).
+    """
+    rows = frame[~frame["source"].isin(FRENCH_SOURCES) & ~frame["bridge_trained_on"].astype(bool)]
+    report: dict[str, object] = {"rows": int(len(rows))}
+    for axis in AXES:
+        variants = {}
+        for label, column in (("real", f"tfidf_real_{axis}"), ("bridge", f"tfidf_bridge_{axis}"), ("none", None)):
+            variant = rows.copy()
+            variant[f"tfidf_{axis}"] = variant[column] if column else np.nan
+            variants[label] = apply_blend(variant, names, axis, blends[axis])
+        report[axis] = {
+            "r_bridge_vs_real": float(np.corrcoef(variants["bridge"], variants["real"])[0, 1]),
+            "r_none_vs_real": float(np.corrcoef(variants["none"], variants["real"])[0, 1]),
+            "std_ratio_bridge_vs_real": float(variants["bridge"].std() / variants["real"].std()),
+            "std_ratio_none_vs_real": float(variants["none"].std() / variants["real"].std()),
+        }
+    return report
+
+
 def rescale(values: np.ndarray, sources: np.ndarray, reference: dict[str, float], per_language: bool) -> np.ndarray:
     if per_language:
         values = values.copy()
@@ -176,9 +213,20 @@ def main() -> None:
             flush=True,
         )
 
-    summary: dict[str, object] = {"components": names, "per_language": args.per_language, "tfidf_french": args.tfidf_french, "axes": blends}
+    if args.tfidf_bridge_dir is not None and args.tfidf_french:
+        raise ValueError("--tfidf-bridge-dir and --tfidf-french are mutually exclusive")
+    summary: dict[str, object] = {
+        "components": names,
+        "per_language": args.per_language,
+        "tfidf_french": args.tfidf_french,
+        "tfidf_bridge": str(args.tfidf_bridge_dir) if args.tfidf_bridge_dir else None,
+        "axes": blends,
+    }
     for split in ("train", "test"):
         frame = load_competition(args, split)
+        if split == "test" and args.tfidf_bridge_dir is not None and "tfidf" in names:
+            summary["english_rehearsal"] = english_rehearsal(frame, names, blends)
+            print(f"english rehearsal: {json.dumps(summary['english_rehearsal'])}", flush=True)
         output = frame[["id", "source"]].copy()
         for axis, column in zip(AXES, V4_TARGET_COLUMNS):
             raw = apply_blend(frame, names, axis, blends[axis])

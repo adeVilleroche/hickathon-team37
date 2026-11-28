@@ -39,13 +39,15 @@ of it Word2Vec training.
 |---|---|---|
 | embeddings | `embeddings` | `outputs/embeddings_w2v/`: French and English Word2Vec models trained on the competition text, aligned with orthogonal Procrustes using NRC bilingual word pairs as anchors |
 | emobank_proxy | `emobank_proxy` | `outputs/emobank_w2v/`: EmoBank TF-IDF and cross-lingual embedding Ridge models, plus their predictions |
+| tfidf_bridge | `tfidf_bridge` | `outputs/tfidf_bridge/`: TF-IDF predictions for French rows, from a model trained on English rows |
 | emobank_portable | `emobank_portable` | `outputs/emobank_portable/`: EmoBank models on the organizer-style NRC/context features |
 | blend | `blend_targets` | `outputs/targets_v4/`: v4 targets, `submission_direct.csv`, `blend_report.json` |
 | compare | `compare_regressor` | `outputs/targets_v4/regressor/comparison.json` |
 
 Useful blend flags (`run_pipeline.py` passes them through):
 - `--components`: choose which components to blend.
-- `--tfidf-french`: use dictionary-translated TF-IDF on French rows.
+- `--tfidf-french`: use dictionary-translated TF-IDF on French rows instead of the bridge.
+- `--no-tfidf-bridge`: French rows skip TF-IDF entirely, as before the bridge.
 - `--per-language`: standardise French and English separately before the final rescale.
 
 ## Method
@@ -77,8 +79,22 @@ Some features are left out of the transfer set:
 3. The blend is checked on EmoBank test, which nothing was fitted on.
 4. The final values are rescaled to the EmoBank dev mean/std.
 
-French rows have no TF-IDF component, so their weight is spread over the
-remaining components.
+**French TF-IDF through the translation.** The TF-IDF model reads only
+English, but it is the largest blend component (weight 0.33 for valence,
+0.21 for arousal). `tfidf_bridge` trains LightGBM on English rows to predict
+their TF-IDF score from the translation-side organizer features (`nrc_*`,
+`glove_mean_*`, `en_*`, `ctx_*`; "!"/"?" features excluded), then predicts
+the French rows. On held-out English source/date groups it reaches r = 0.82
+(valence) and 0.71 (arousal).
+
+The blend also replays the French case on English rows the bridge never
+trained on (`english_rehearsal` in `blend_report.json`). Compared with the
+blend that uses the real TF-IDF:
+- with the bridge, r = 0.93 (valence) and 0.92 (arousal);
+- with no TF-IDF, r = 0.85 and 0.87.
+
+It also narrows the English–French arousal gap on test from about 0.042
+to 0.029.
 
 | EmoBank test CCC | valence | arousal |
 |---|---|---|
