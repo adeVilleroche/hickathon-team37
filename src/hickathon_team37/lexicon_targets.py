@@ -29,33 +29,89 @@ FR_STEMMER = snowballstemmer.stemmer("french")
 # tokenizer drops apostrophes, so "n'est" -> ["n", "est"] and "don't" -> ["don", "t"].
 NEGATION_CUES = {
     "en": {
-        "not", "no", "never", "none", "nobody", "nothing", "neither", "nor",
-        "cannot", "without", "hardly", "barely", "scarcely", "t", "dont",
-        "doesnt", "didnt", "isnt", "arent", "wasnt", "werent", "cant", "wont",
+        "not",
+        "no",
+        "never",
+        "none",
+        "nobody",
+        "nothing",
+        "neither",
+        "nor",
+        "cannot",
+        "without",
+        "hardly",
+        "barely",
+        "scarcely",
+        "t",
+        "dont",
+        "doesnt",
+        "didnt",
+        "isnt",
+        "arent",
+        "wasnt",
+        "werent",
+        "cant",
+        "wont",
     },
     "fr": {
-        "ne", "n", "pas", "jamais", "rien", "personne", "aucun", "aucune",
-        "nul", "nulle", "ni", "sans", "guere", "point",
+        "ne",
+        "n",
+        "pas",
+        "jamais",
+        "rien",
+        "personne",
+        "aucun",
+        "aucune",
+        "nul",
+        "nulle",
+        "ni",
+        "sans",
+        "guere",
+        "point",
     },
 }
 CONTRAST_CUES = {
     "en": {
-        "but", "however", "yet", "although", "though", "nevertheless",
-        "nonetheless", "whereas", "despite",
+        "but",
+        "however",
+        "yet",
+        "although",
+        "though",
+        "nevertheless",
+        "nonetheless",
+        "whereas",
+        "despite",
     },
     "fr": {
-        "mais", "cependant", "pourtant", "toutefois", "neanmoins", "quoique",
+        "mais",
+        "cependant",
+        "pourtant",
+        "toutefois",
+        "neanmoins",
+        "quoique",
         "malgre",
     },
 }
 INTENSIFIERS = {
     "en": {
-        "very", "extremely", "deeply", "strongly", "utterly", "really",
-        "absolutely", "completely", "totally",
+        "very",
+        "extremely",
+        "deeply",
+        "strongly",
+        "utterly",
+        "really",
+        "absolutely",
+        "completely",
+        "totally",
     },
     "fr": {
-        "tres", "extremement", "profondement", "fortement", "vraiment",
-        "absolument", "completement",
+        "tres",
+        "extremement",
+        "profondement",
+        "fortement",
+        "vraiment",
+        "absolument",
+        "completement",
     },
 }
 DOWNTONERS = {
@@ -181,9 +237,7 @@ def score_tokens(
     if lexicon is None:
         raise RuntimeError("Lexicon worker not initialized")
     matched = [
-        lexicon.get(
-            normalized_french(token) if language == "fr" else token.lower()
-        )
+        lexicon.get(normalized_french(token) if language == "fr" else token.lower())
         for token in tokens
     ]
     scores = [score for score in matched if score is not None]
@@ -195,12 +249,7 @@ def score_tokens(
     valence = float(np.mean([score[0] for score in scores]))
     arousal = float(np.mean([score[1] for score in scores]))
     intensity = float(
-        np.mean(
-            [
-                math.hypot(score[0] - 0.5, score[1] - 0.5)
-                for score in scores
-            ]
-        )
+        np.mean([math.hypot(score[0] - 0.5, score[1] - 0.5) for score in scores])
     )
     return valence, arousal, n_words, n_hits, intensity, n_hits / max(n_words, 1)
 
@@ -228,9 +277,7 @@ def modified_token_scores(
     lexicon = _FR_LEXICON if language == "fr" else _EN_LEXICON
     if lexicon is None:
         raise RuntimeError("Lexicon worker not initialized")
-    normalized = [
-        _strip_accents(token.lower()) for token in tokens
-    ]
+    normalized = [_strip_accents(token.lower()) for token in tokens]
     raw = [
         lexicon.get(normalized_french(token) if language == "fr" else token.lower())
         for token in tokens
@@ -245,7 +292,9 @@ def modified_token_scores(
     # Cue words are grammatical operators, not sentiment carriers in context.
     raw = [None if token in cues else score for token, score in zip(normalized, raw)]
 
-    def first_sentiment_word(start: int, stop: int, require_extreme: bool) -> int | None:
+    def first_sentiment_word(
+        start: int, stop: int, require_extreme: bool
+    ) -> int | None:
         for offset in range(start, min(stop, n)):
             score = raw[offset]
             if score is None:
@@ -286,7 +335,9 @@ def modified_token_scores(
         elif index in downtoned:
             valence = 0.5 + DOWNTONER_GAIN * (valence - 0.5)
             arousal = 0.5 + DOWNTONER_AROUSAL_GAIN * (arousal - 0.5)
-        weight = CONTRAST_WEIGHT if last_contrast >= 0 and index > last_contrast else 1.0
+        weight = (
+            CONTRAST_WEIGHT if last_contrast >= 0 and index > last_contrast else 1.0
+        )
         scores.append(
             (min(max(valence, 0.0), 1.0), min(max(arousal, 0.0), 1.0), weight)
         )
@@ -311,9 +362,7 @@ def score_tokens_v2(
     )
     intensity = float(
         np.sum(
-            np.asarray(
-                [math.hypot(score[0] - 0.5, score[1] - 0.5) for score in scores]
-            )
+            np.asarray([math.hypot(score[0] - 0.5, score[1] - 0.5) for score in scores])
             * weights
         )
         / total
@@ -398,7 +447,9 @@ def build_row(identifier: int, source: str, text: str) -> dict[str, float | int 
     try:
         language = SOURCE_LANGUAGE[source]
     except KeyError as exc:
-        raise ValueError(f"Unsupported source {source!r}; add an explicit language mapping") from exc
+        raise ValueError(
+            f"Unsupported source {source!r}; add an explicit language mapping"
+        ) from exc
 
     sentences = [tokenize(sentence) for sentence in sentence_chunks(text)]
     sentence_scores = [
@@ -435,9 +486,8 @@ def build_row(identifier: int, source: str, text: str) -> dict[str, float | int 
         peak = float(row["sentv2_q90_A"])
         row["proxy_valence_v2"] = v2_valence
         row["proxy_arousal_v2"] = (
-            (1.0 - V2_AROUSAL_PEAK_WEIGHT) * v2_arousal
-            + V2_AROUSAL_PEAK_WEIGHT * peak
-        )
+            1.0 - V2_AROUSAL_PEAK_WEIGHT
+        ) * v2_arousal + V2_AROUSAL_PEAK_WEIGHT * peak
     else:
         row["proxy_valence_v2"] = 0.5
         row["proxy_arousal_v2"] = 0.5
