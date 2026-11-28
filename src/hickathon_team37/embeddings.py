@@ -9,7 +9,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from gensim.models import Word2Vec
+from gensim.models import FastText, Word2Vec
 from sklearn.decomposition import PCA
 
 from hickathon_team37.lexicon_targets import SOURCE_LANGUAGE
@@ -25,6 +25,7 @@ def parse_args() -> argparse.Namespace:
             "the French space with orthogonal Procrustes using NRC bilingual anchors."
         )
     )
+    parser.add_argument("--model-type", choices=("fasttext", "word2vec"), default="fasttext")
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--lexicon-dir", type=Path, default=Path("data/lexicons"))
     parser.add_argument("--output-dir", type=Path, default=Path("outputs/embeddings"))
@@ -86,23 +87,37 @@ def load_split(data_dir: Path, name: str, max_rows: int | None) -> pd.DataFrame:
 
 def train_language_model(
     texts: pd.Series, language: str, args: argparse.Namespace
-) -> Word2Vec:
+) -> Word2Vec | FastText:
     corpus = TokenizedCorpus(texts)
     print(
-        f"training Word2Vec[{language}]: docs={len(corpus)} dim={args.dim} "
+        f"training {args.model_type}[{language}]: docs={len(corpus)} dim={args.dim} "
         f"epochs={args.epochs}",
         flush=True,
     )
-    return Word2Vec(
-        sentences=corpus,
-        vector_size=args.dim,
-        window=args.window,
-        min_count=args.min_count,
-        workers=args.workers,
-        sg=args.sg,
-        epochs=args.epochs,
-        seed=args.seed,
-    )
+    if args.model_type == "fasttext":
+        return FastText(
+            sentences=corpus,
+            vector_size=args.dim,
+            window=args.window,
+            min_count=args.min_count,
+            workers=args.workers,
+            sg=args.sg,
+            epochs=args.epochs,
+            seed=args.seed,
+            min_n=3,
+            max_n=6,
+        )
+    else:
+        return Word2Vec(
+            sentences=corpus,
+            vector_size=args.dim,
+            window=args.window,
+            min_count=args.min_count,
+            workers=args.workers,
+            sg=args.sg,
+            epochs=args.epochs,
+            seed=args.seed,
+        )
 
 
 def load_anchor_pairs(lexicon_dir: Path) -> list[tuple[str, str]]:
@@ -189,19 +204,28 @@ def alignment_report(
 
 def embed_documents(
     texts: pd.Series,
-    model: Word2Vec,
+    model: Word2Vec | FastText,
     rotation: np.ndarray | None,
     dim: int,
 ) -> np.ndarray:
-    vocab = model.wv.key_to_index
-    vectors = model.wv.vectors
-    index = model.wv.key_to_index
+    is_fasttext = isinstance(model, FastText)
+    vocab = model.wv.key_to_index if not is_fasttext else None
     output = np.zeros((len(texts), dim), dtype=np.float32)
     for row, text in enumerate(texts):
-        token_ids = [index[token] for token in tokenize(text) if token in vocab]
-        if not token_ids:
-            continue
-        vector = vectors[token_ids].mean(axis=0)
+        tokens = tokenize(text)
+        if is_fasttext:
+            # FastText can embed any token using subwords
+            valid_tokens = [t for t in tokens if len(t) > 0]
+            if not valid_tokens:
+                continue
+            token_vectors = np.array([model.wv[t] for t in valid_tokens], dtype=np.float32)
+            vector = token_vectors.mean(axis=0)
+        else:
+            token_ids = [vocab[token] for token in tokens if token in vocab]
+            if not token_ids:
+                continue
+            vector = model.wv.vectors[token_ids].mean(axis=0)
+
         if rotation is not None:
             vector = vector @ rotation
         norm = float(np.linalg.norm(vector))

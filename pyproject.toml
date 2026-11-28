@@ -8,6 +8,7 @@ dependencies = [
     "gensim>=4.3.0",
     "ipykernel>=7.3.0",
     "joblib>=1.4.0",
+    "lightgbm>=4.0",
     "matplotlib>=3.10.9",
     "pandas>=2.3.3",
     "scikit-learn>=1.7.2",
@@ -25,5 +26,4 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dl = [
-    "torch>=2.14.1",
 ]

@@ -7,13 +7,18 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from gensim.models import Word2Vec
+from gensim.models import FastText, Word2Vec
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from hickathon_team37.embeddings import embed_documents, load_split
+from hickathon_team37.embeddings import (
+    embed_documents,
+    load_anchor_pairs,
+    load_split,
+    tokenize,
+)
 from hickathon_team37.lexicon_targets import SOURCE_LANGUAGE
 from hickathon_team37.metrics import (
     apply_affine,
@@ -33,6 +38,7 @@ def parse_args() -> argparse.Namespace:
         )
     )
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
+    parser.add_argument("--lexicon-dir", type=Path, default=Path("data/lexicons"))
     parser.add_argument(
         "--emobank-path", type=Path, default=Path("data/emobank/emobank.csv")
     )
@@ -64,12 +70,31 @@ def load_emobank(path: Path) -> pd.DataFrame:
 
 def load_aligned_models(
     embeddings_dir: Path,
-) -> tuple[Word2Vec, Word2Vec, np.ndarray, int]:
+) -> tuple[Word2Vec | FastText, Word2Vec | FastText, np.ndarray, int]:
     french = Word2Vec.load(str(embeddings_dir / "w2v_fr.model"))
     english = Word2Vec.load(str(embeddings_dir / "w2v_en.model"))
     with np.load(embeddings_dir / "procrustes.npz") as archive:
         rotation = archive["rotation"]
     return french, english, rotation, int(rotation.shape[0])
+
+
+def build_french_to_english(lexicon_dir: Path) -> dict[str, str]:
+    """Map French tokens to English using the bilingual NRC-VAD anchor list.
+
+    This lets us reuse the English EmoBank TF-IDF model on French text by
+    translating its sentiment-bearing tokens, closing the French TF-IDF gap.
+    """
+    mapping: dict[str, str] = {}
+    for english, french in load_anchor_pairs(lexicon_dir):
+        mapping.setdefault(french, english)
+    return mapping
+
+
+def translate_tokens(text: object, mapping: dict[str, str]) -> str:
+    if not isinstance(text, str) or not mapping:
+        return ""
+    translated = [mapping.get(token, token) for token in tokenize(text)]
+    return " ".join(translated)
 
 
 def build_tfidf_model(
@@ -128,13 +153,14 @@ def evaluate(
 
 def predict_competition(
     frame: pd.DataFrame,
-    french: Word2Vec,
-    english: Word2Vec,
+    french: Word2Vec | FastText,
+    english: Word2Vec | FastText,
     rotation: np.ndarray,
     dim: int,
     embedding_models: dict[str, Pipeline],
     tfidf_models: dict[str, Pipeline],
     precomputed_embeddings: np.ndarray | None = None,
+    french_to_english: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     result = pd.DataFrame({"id": frame["id"].to_numpy()})
     language = frame["source"].map(SOURCE_LANGUAGE)
@@ -156,12 +182,18 @@ def predict_competition(
         result[f"emo_emb_{axis}"] = embedding_models[axis].predict(embeddings)
 
     english_mask = (language == "en").to_numpy()
+    french_mask = (language == "fr").to_numpy()
     for axis, _ in AXES:
         values = np.full(len(frame), np.nan, dtype=np.float64)
         if english_mask.any():
             values[english_mask] = tfidf_models[axis].predict(
                 frame.loc[english_mask, "clean_text"]
             )
+        if french_mask.any() and french_to_english:
+            translated = frame.loc[french_mask, "clean_text"].map(
+                lambda text: translate_tokens(text, french_to_english)
+            )
+            values[french_mask] = tfidf_models[axis].predict(translated)
         result[f"emo_tfidf_{axis}"] = values
     return result
 
@@ -209,6 +241,15 @@ def main() -> None:
     calibration: dict[str, dict[str, dict[str, float]]] = {}
     reference: dict[str, dict[str, float]] = {}
     report: dict[str, object] = {}
+    held_out = pd.concat([dev, test])
+    components = pd.DataFrame(
+        {
+            "id": held_out["id"].to_numpy(),
+            "split": held_out["split"].to_numpy(),
+            "valence": held_out["valence"].to_numpy(),
+            "arousal": held_out["arousal"].to_numpy(),
+        }
+    )
 
     for axis, source_column in AXES:
         train_labels = train[axis].to_numpy(dtype=np.float64)
@@ -224,6 +265,9 @@ def main() -> None:
         test_embedding = embedding_models[axis].predict(test_embeddings)
         dev_tfidf = tfidf_models[axis].predict(dev["text"])
         test_tfidf = tfidf_models[axis].predict(test["text"])
+
+        components[f"embedding_{axis}"] = np.concatenate([dev_embedding, test_embedding])
+        components[f"tfidf_{axis}"] = np.concatenate([dev_tfidf, test_tfidf])
 
         embedding_calibration = fit_affine_calibration(dev_embedding, dev_labels)
         tfidf_calibration = fit_affine_calibration(dev_tfidf, dev_labels)
@@ -265,10 +309,17 @@ def main() -> None:
         )
         joblib.dump(tfidf_models[axis], args.output_dir / f"tfidf_{axis}.joblib")
 
+    components.to_csv(args.output_dir / "emobank_components.csv", index=False)
     with (args.output_dir / "calibration.json").open("w", encoding="utf-8") as handle:
         json.dump({"calibration": calibration, "reference": reference}, handle, indent=2)
     with (args.output_dir / "metrics.json").open("w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2)
+
+    french_to_english = build_french_to_english(args.lexicon_dir)
+    print(
+        f"French->English TF-IDF translation anchors={len(french_to_english)}",
+        flush=True,
+    )
 
     for split, name in (("train", "x_train_final.csv"), ("test", "x_test_final.csv")):
         frame = load_split(args.data_dir, name, args.max_rows)
@@ -284,6 +335,7 @@ def main() -> None:
             embedding_models,
             tfidf_models,
             precomputed,
+            french_to_english,
         )
         for axis, _ in AXES:
             slope = calibration[axis]["embedding"]["slope"]
@@ -302,7 +354,12 @@ def main() -> None:
             predictions[f"emo_tfidf_{axis}_cal"] = calibrated_tfidf
         predictions["source"] = frame["source"].to_numpy()
         predictions.to_csv(args.output_dir / f"{split}_pred.csv", index=False)
-        print(f"Wrote {split}_pred.csv rows={len(predictions)}", flush=True)
+        coverage = float(np.isfinite(predictions["emo_tfidf_valence"]).mean())
+        print(
+            f"Wrote {split}_pred.csv rows={len(predictions)} "
+            f"tfidf_coverage={coverage:.4f}",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":
