@@ -1,11 +1,8 @@
-import types
 import unittest
 
 import numpy as np
-import pandas as pd
 
 from hickathon_team37.embeddings import orthogonal_procrustes, unit_normalize
-from hickathon_team37.hybrid_targets import blend_axis
 from hickathon_team37.metrics import (
     apply_affine,
     ccc,
@@ -43,52 +40,6 @@ class ProcrustesTests(unittest.TestCase):
         rotation = orthogonal_procrustes(source, target)
         residual = np.linalg.norm(unit_normalize(source @ rotation) - target)
         self.assertLess(residual / np.sqrt(len(source)), 1e-8)
-
-
-class HybridBlendTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.args = types.SimpleNamespace(
-            weight_lexicon=0.4,
-            weight_embedding=0.4,
-            weight_tfidf=0.2,
-            coverage_floor=0.15,
-        )
-
-    def test_blend_uses_available_components(self) -> None:
-        frame = pd.DataFrame(
-            {
-                "proxy_valence_v2": [0.6, 0.4],
-                "proxy_arousal_v2": [0.3, 0.7],
-                "sent_coverage": [0.6, 0.6],
-                "emo_emb_valence_cal": [0.5, 0.5],
-                "emo_emb_arousal_cal": [0.5, 0.5],
-                "emo_tfidf_valence_cal": [0.7, np.nan],
-                "emo_tfidf_arousal_cal": [0.2, np.nan],
-            }
-        )
-        valence = blend_axis(frame, "valence", self.args)
-        arousal = blend_axis(frame, "arousal", self.args)
-
-        self.assertTrue(np.isfinite(valence).all())
-        self.assertTrue(np.isfinite(arousal).all())
-        self.assertTrue(((valence >= 0.0) & (valence <= 1.0)).all())
-        self.assertGreater(valence.iloc[0], valence.iloc[1])
-
-    def test_low_coverage_downgrades_lexicon(self) -> None:
-        frame = pd.DataFrame(
-            {
-                "proxy_valence_v2": [1.0, 1.0],
-                "proxy_arousal_v2": [1.0, 1.0],
-                "sent_coverage": [0.0, 0.6],
-                "emo_emb_valence_cal": [0.5, 0.5],
-                "emo_emb_arousal_cal": [0.5, 0.5],
-                "emo_tfidf_valence_cal": [np.nan, np.nan],
-                "emo_tfidf_arousal_cal": [np.nan, np.nan],
-            }
-        )
-        valence = blend_axis(frame, "valence", self.args)
-        self.assertAlmostEqual(valence.iloc[0], 0.5)
-        self.assertGreater(valence.iloc[1], 0.5)
 
 
 if __name__ == "__main__":

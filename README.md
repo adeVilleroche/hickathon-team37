@@ -1,101 +1,21 @@
 # Hickathon team 37
 
-## Environment and data
+Unsupervised valence/arousal estimation for parliamentary speeches
+(`assemblee`, `senat` in French; `uk_commons`, `us_congress` in English).
+There are no training labels, so the pipeline builds pseudo-targets from
+resources with human valence/arousal ratings (EmoBank, NRC-VAD) and submits
+them directly. The leaderboard metric is Lin's concordance correlation
+coefficient (CCC).
 
-Install `uv`, then create the project environment:
+## Setup
 
 ```sh
 uv sync
 ```
 
-Place the provided CSVs and lexicons under `data/`, preserving the existing
-directory layout. The initial pipeline supports `assemblee` and `senat`
-(French), plus `uk_commons` and `us_congress` (English).
-
-## Jupyter walkthroughs
-
-Open these notebooks in order using the project's `.venv` Python environment:
-
-1. [Explore the input data](./src/explore_data.ipynb)
-2. [Generate lexicon pseudo-targets](./src/generate_proxy_targets.ipynb)
-3. [Train, validate, and create a submission](./src/train_validate_submit.ipynb)
-4. [Analyze results](./src/analyze_results.ipynb)
-
-The analysis notebook reads a finished run (default `outputs/full_run`), prints
-held-out and test-reproduction metrics, and saves figures plus `summary.json`
-under `outputs/figures/<run>/`. Set `ANALYSIS_OUTPUT_DIR` to analyze another
-run, or `ANALYSIS_SAMPLE_ROWS` for a quick preview.
-
-The notebooks explain and invoke the Python modules; they do not contain a
-second copy of the scoring or model implementation. Their outputs go under
-`outputs/notebook_run/` to keep them separate from the standard CLI outputs.
-By default, the generation and training notebooks process all rows. For a
-small preview, set `PIPELINE_NOTEBOOK_MAX_ROWS` before launching Jupyter; the
-training notebook also accepts `PIPELINE_NOTEBOOK_MAX_ROUNDS` and
-`PIPELINE_NOTEBOOK_NTHREAD` for controlling smoke-run cost and parallelism.
-
-## Generate pseudo-targets and a submission
-
-Run the lexicon scorer first:
-
-```sh
-uv run python -m hickathon_team37.lexicon_targets --workers 4
-```
-
-It writes `outputs/targets/train_targets.csv` and
-`outputs/targets/test_targets.csv`. Text is split into sentence chunks and
-non-overlapping windows of at most 100 tokens. NRC VAD scores are normalized
-to `[0, 1]`; sentence chunk scores are combined using the number of lexicon
-hits as weights. Text with no matched lexicon terms receives the explicit
-neutral proxy `0.5` on both axes. Alternative weighting and window summaries
-are retained as model features.
-
-Then train the regressors and write the submission:
-
-```sh
-uv run python -m hickathon_team37.train_xgb \
-  --targets-dir outputs/targets --target-version v1
-```
-
-The model is trained to reproduce the generated `proxy_valence` and
-`proxy_arousal` labels. Its grouped validation split holds out source/date
-groups. `outputs/metrics.json` reports pseudo-label reproduction metrics;
-these are **not** measures of agreement with human or gold-standard sentiment
-labels. `outputs/predictions.csv` includes both the direct lexicon proxy and
-the model estimates, while `outputs/submission.csv` contains the model
-estimates in the required target columns.
-
-Run the focused scorer tests with:
-
-```sh
-uv run python -m unittest discover -s tests
-```
-
-## Interpretation and limitations
-
-There are no real chunk-level targets in this workflow. The documented
-sentence-level hit-weighted lexicon aggregation defines the proxy; model
-validation only checks whether a model can reproduce that rule from the
-available features. It cannot establish real-world sentiment accuracy.
-Lexicon coverage, negation, context, and differences between the French and
-English lexicon releases remain limitations.
-
-`x_Italia.csv` is not currently supported: it lacks the `id` and `source`
-columns required by the pipeline, and an Italian lexicon/source mapping has
-not been configured.
-
-## v3 pipeline: EmoBank + cross-lingual Word2Vec
-
-The v3 pipeline replaces the lexicon-only proxy with a blend of three signals:
-
-1. NRC VAD lexicon targets from `hickathon_team37.lexicon_targets`.
-2. An EmoBank TF-IDF + Ridge regressor (English text).
-3. A cross-lingual Word2Vec + Ridge regressor. English and French Word2Vec
-   spaces are trained separately and aligned with orthogonal Procrustes using
-   the bilingual NRC-VAD lexicon as anchor pairs, so EmoBank labels transfer to
-   French text.
-
-EmoBank is not committed. Download the corpus once:
+Place the competition CSVs and lexicons under `data/` (`x_train_final.csv`,
+`x_test_final.csv`, `y_test_zero.csv`, `Features_dictionary_EN_FR.xlsx`,
+`lexicons/NRC-VAD-Lexicon*/`). Download EmoBank once:
 
 ```sh
 mkdir -p data/emobank
@@ -103,76 +23,95 @@ curl -L https://raw.githubusercontent.com/JULIELab/EmoBank/master/corpus/emobank
   -o data/emobank/emobank.csv
 ```
 
-`run_pipeline.py` now runs the v4 pipeline (next section). The v3 stages
-can still be run individually:
-
-Or run each stage manually:
-
-```sh
-uv run python -m hickathon_team37.embeddings --output-dir outputs/embeddings
-uv run python -m hickathon_team37.emobank_proxy --output-dir outputs/emobank
-uv run python -m hickathon_team37.hybrid_targets --output-dir outputs/targets_v3
-uv run python -m hickathon_team37.train_xgb \
-  --targets-dir outputs/targets_v3 --target-version v3 \
-  --embeddings-dir outputs/embeddings \
-  --calibration-json outputs/emobank/calibration.json
-```
-
-`hybrid_targets` blends calibrated lexicon, TF-IDF and cross-lingual embedding
-predictions, then rescales the result to the EmoBank dev-set Valence/Arousal
-mean and standard deviation. This calibration directly targets Lin's
-Concordance Correlation Coefficient (CCC), which penalizes mean and variance
-drift in addition to correlation. Weights are configurable
-(`--weight-lexicon`, `--weight-embedding`, `--weight-tfidf`); inspect
-`outputs/emobank/metrics.json` for the EmoBank dev/test CCC of each component.
-
-`train_xgb` now reports CCC alongside RMSE/MAE/R2 and supports grouped
-cross-validation (`--cv-folds`), embedding features, EmoBank component features,
-and optional post-hoc CCC calibration (`--calibration-json`). `run_honest.py`
-accepts the same v3 options plus `--direct-weight` to blend model predictions
-with the direct calibrated proxy.
-
-Note: `--max-rows` reads the head of each CSV. The competition CSVs are ordered
-by source, so a small `--max-rows` only sees French rows. Use a mixed-source
-sample or omit the flag when validating the English path.
-
-
-## v4 pipeline: organizer English-space features + human-label blend weights
-
-The competition CSVs ship NRC (`nrc_*`) and lexical-context (`ctx_*`) features
-that the organizers computed on an English translation (`text_en`) of every
-speech, French included, with NRC-VAD v2.1. v4 builds on that shared scale:
-
-1. `portable_features` reimplements those two families from the feature
-   dictionary so they can be computed on EmoBank sentences. Run it alone to
-   check fidelity against the shipped columns on English rows
-   (`outputs/portable_fidelity.csv`; median correlation about 0.93).
-   Length-sensitive features and the `!`/`?`-anchored context features are
-   excluded from transfer: the French transcripts use `!` as a transcription
-   convention, which inflated French arousal variance about 4x.
-2. `emobank_portable` trains Ridge and LightGBM on EmoBank with those features
-   and applies them to every competition row through the shipped columns.
-3. `blend_targets` calibrates each component (lexicon mean, portable models,
-   word2vec embedding model, TF-IDF model) to the EmoBank scale on dev, fits
-   non-negative blend weights on EmoBank dev human labels, reports EmoBank
-   test CCC, and rescales to the EmoBank dev mean/std. French rows skip the
-   dictionary-translated TF-IDF unless `--tfidf-french` is given.
-4. `compare_regressor` checks whether a regressor trained on the
-   pseudo-targets adds anything, scored on EmoBank test human labels.
+## Run
 
 ```sh
 uv run python run_pipeline.py --workers 8 --compare-regressor
-# -> outputs/targets_v4/submission_direct.csv
+# submission: outputs/targets_v4/submission_direct.csv
 ```
 
-Each stage records its command in `.stage.json` and reruns only when that
-command or an upstream stage changes (`--force <stage>` to rerun anyway).
-The 0.55 leaderboard submission and its predictions are kept read-only in
-`outputs/baseline_055/`; the `outputs/targets_v3`, `outputs/emobank` and
-`outputs/embeddings` directories were regenerated with FastText afterwards and
-no longer correspond to it.
+Each stage writes `.stage.json` with the command it ran. It is reused only
+when that command and every upstream stage are unchanged; `--force <stage>`
+reruns it anyway. A full run from scratch takes about 30 minutes on CPU, most
+of it Word2Vec training.
 
-Regressor finding: in the 0.55 run the XGBoost model reproduced its own
-pseudo-target with r = 0.994 (valence) and 0.999 (arousal), and on EmoBank
-test a student regressor scores within about 0.005 CCC of the direct blend.
-The submission is therefore the direct blend; the BiGRU was removed.
+| Stage | Module | Output |
+|---|---|---|
+| embeddings | `embeddings` | `outputs/embeddings_w2v/`: French and English Word2Vec models trained on the competition text, aligned with orthogonal Procrustes using NRC bilingual word pairs as anchors |
+| emobank_proxy | `emobank_proxy` | `outputs/emobank_w2v/`: EmoBank TF-IDF and cross-lingual embedding Ridge models, plus their predictions |
+| emobank_portable | `emobank_portable` | `outputs/emobank_portable/`: EmoBank models on the organizer-style NRC/context features |
+| blend | `blend_targets` | `outputs/targets_v4/`: v4 targets, `submission_direct.csv`, `blend_report.json` |
+| compare | `compare_regressor` | `outputs/targets_v4/regressor/comparison.json` |
+
+Useful blend flags (`run_pipeline.py` passes them through):
+- `--components`: choose which components to blend.
+- `--tfidf-french`: use dictionary-translated TF-IDF on French rows.
+- `--per-language`: standardise French and English separately before the final rescale.
+
+## Method
+
+**One English scale for both languages.** The shipped `nrc_*` and `ctx_*`
+columns were computed by the organizers on an English translation
+(`text_en`) of every speech, French included, using NRC-VAD v2.1.
+`portable_features` reimplements those formulas from the feature dictionary
+so they can also be computed on EmoBank sentences. Run it alone to check
+fidelity against the shipped columns on English rows (median correlation
+about 0.93):
+
+```sh
+uv run python -m hickathon_team37.portable_features
+```
+
+Some features are left out of the transfer set:
+- **Length-sensitive features** (counts, min/max, quantiles): EmoBank
+  sentences are much shorter than speeches.
+- **Features anchored on `!`/`?`**: the French transcripts use `!` as a
+  transcription convention, which made French arousal variance about 4×
+  that of English.
+
+**Blend weights fitted on human labels.**
+1. Each component is affinely calibrated to the EmoBank scale on the dev
+   split. The components are the NRC lexicon mean, portable Ridge, portable
+   LightGBM, Word2Vec embedding Ridge, and TF-IDF Ridge.
+2. Non-negative weights are fitted on EmoBank dev labels.
+3. The blend is checked on EmoBank test, which nothing was fitted on.
+4. The final values are rescaled to the EmoBank dev mean/std.
+
+French rows have no TF-IDF component, so their weight is spread over the
+remaining components.
+
+| EmoBank test CCC | valence | arousal |
+|---|---|---|
+| v4 blend (Word2Vec) | 0.577 | 0.340 |
+| v4 blend (FastText) | 0.576 | 0.330 |
+| portable components only | 0.507 | 0.251 |
+| best old single component (TF-IDF) | 0.49 | 0.25 |
+
+**No regressor on top of the targets.** In the 0.55 leaderboard run, an
+XGBoost model reproduced its own pseudo-target with r = 0.994 (valence) and
+0.999 (arousal), so it contributed nothing. Scored on EmoBank test, a
+regressor trained on the v4 targets reaches 0.507 / 0.259, below the direct
+blend. The submission is therefore the direct blend.
+
+`outputs/baseline_055/` keeps the 0.55 submission and its predictions,
+read-only.
+
+## Limitations
+
+- EmoBank is English sentence-level text. Agreement on EmoBank test does not
+  validate the French rows or speech-level aggregation.
+- The organizers' tokenizer and cue lists are unpublished, so the
+  recomputed features only approximate the shipped ones (see the fidelity
+  report).
+- The hidden target's scale is unknown. The final rescale uses EmoBank's
+  dev mean/std, which CCC rewards only if the target is distributed
+  similarly.
+- Lexicon and EmoBank biases (genre, annotator population) carry into the
+  targets.
+
+## Competition constraints
+
+The rules forbid pretrained models, paid tools, personal GPUs and AutoML
+libraries. Everything here is trained from scratch on CPU from the provided
+data, EmoBank and NRC-VAD. Leaderboard submissions are limited, so model
+choices are validated offline on EmoBank.

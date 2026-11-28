@@ -16,10 +16,10 @@ from sklearn.preprocessing import StandardScaler
 from hickathon_team37.embeddings import (
     embed_documents,
     load_anchor_pairs,
+    SOURCE_LANGUAGE,
     load_split,
     tokenize,
 )
-from hickathon_team37.lexicon_targets import SOURCE_LANGUAGE
 from hickathon_team37.metrics import (
     apply_affine,
     ccc,

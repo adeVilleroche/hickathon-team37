@@ -12,8 +12,12 @@ import pandas as pd
 from gensim.models import FastText, Word2Vec
 from sklearn.decomposition import PCA
 
-from hickathon_team37.lexicon_targets import SOURCE_LANGUAGE
-
+SOURCE_LANGUAGE = {
+    "assemblee": "fr",
+    "senat": "fr",
+    "uk_commons": "en",
+    "us_congress": "en",
+}
 WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]+")
 TEXT_COLUMNS = ("id", "source", "clean_text")
 

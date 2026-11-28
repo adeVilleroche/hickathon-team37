@@ -8,7 +8,7 @@ the same lexicon scale.
 
 Outputs (``--output-dir``):
 - ``emobank_components.csv``: dev/test predictions of every component on
-  EmoBank with human labels, used by ``hybrid_targets`` to fit blend weights
+  EmoBank with human labels, used by ``blend_targets`` to fit blend weights
   and by ``compare_regressor`` as the reference set.
 - ``{train,test}_pred.csv``: competition predictions (raw and dev-calibrated).
 - ``metrics.json``, ``features.json``, models.
