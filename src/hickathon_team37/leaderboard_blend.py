@@ -130,20 +130,52 @@ def predict(components: dict[str, np.ndarray], solution: dict[str, object], reci
     return None
 
 
-def optimum(components: dict[str, np.ndarray], solution: dict[str, object], ridge: float = 1e-3) -> dict[str, object]:
-    """Best blend direction over solved components, at the solved target scale."""
-    if solution["mode"] != "full":
-        raise ValueError("optimum needs a full solve (scores at more than one mean/std setting)")
+def solution_scale(solution: dict[str, object]) -> tuple[np.ndarray, float, float]:
+    """(per-component covariance vector up to a positive factor, std, mean) for the optimum."""
+    if solution["mode"] == "full":
+        theta = np.asarray(solution["theta"])
+        return theta[2:], float(np.sqrt(theta[0])), float(theta[1])
+    if solution["mode"] == "reference":
+        std, mean = solution["setting"]
+        return np.asarray(solution["h_over_D"]), float(std), float(mean)
+    raise ValueError(f"cannot optimise in mode {solution['mode']}")
+
+
+def neutral_value(components: dict[str, np.ndarray], solution: dict[str, object], name: str) -> float:
+    """Covariance with T a new component would have if only its overlap with measured components mattered.
+
+    Projects the component on the measured ones; assumes the residual is
+    uncorrelated with T. This is the "adds nothing new" baseline for a probe.
+    """
     names = solution["names"]
-    theta = np.asarray(solution["theta"])
-    g = theta[2:]
+    g, _, _ = solution_scale(solution)
+    matrix = np.column_stack([components[n] for n in names])
+    covariance = np.cov(matrix, rowvar=False, bias=True).reshape(len(names), len(names))
+    cross = np.array([np.cov(components[name], components[n], bias=True)[0, 1] for n in names])
+    return float(cross @ np.linalg.solve(covariance, g))
+
+
+def with_component(solution: dict[str, object], name: str, value: float = 0.0) -> dict[str, object]:
+    """Copy of ``solution`` with an extra component whose covariance with T is ``value``."""
+    extended = dict(solution, names=[*solution["names"], name])
+    if solution["mode"] == "full":
+        extended["theta"] = [*solution["theta"], value]
+    else:
+        extended["h_over_D"] = [*solution["h_over_D"], value]
+    return extended
+
+
+def optimum(components: dict[str, np.ndarray], solution: dict[str, object], ridge: float = 1e-3) -> dict[str, object]:
+    """Best blend direction over solved components, at the solved (or reference) scale."""
+    names = solution["names"]
+    g, std, mean = solution_scale(solution)
     matrix = np.column_stack([components[name] for name in names])
     covariance = np.cov(matrix, rowvar=False, bias=True).reshape(len(names), len(names))
     regularised = covariance + ridge * np.trace(covariance) / len(names) * np.eye(len(names))
     w = np.linalg.solve(regularised, g)
     if w @ g < 0:
         w = -w
-    recipe = {"weights": dict(zip(names, map(float, w))), "std": float(np.sqrt(theta[0])), "mean": float(theta[1])}
+    recipe = {"weights": dict(zip(names, map(float, w))), "std": std, "mean": mean}
     return {"recipe": recipe, "predicted": predict(components, solution, recipe)}
 
 
@@ -276,6 +308,7 @@ def cmd_solve(args: argparse.Namespace, ledger: dict[str, object]) -> None:
         print(f"\n{axis}: mode={solution['mode']}")
         if solution["mode"] == "full":
             print(f"  target mean={solution['mean_t']:.4f} std={solution['sigma_t']:.4f}  max residual={solution['max_abs_residual']:.2e}")
+        if solution["mode"] in {"full", "reference"}:
             best = optimum(components[axis], solution, args.ridge)
             print(f"  optimum predicted CCC={best['predicted']:.4f} recipe={best['recipe']}")
         for entry in ledger["submissions"]:
@@ -295,6 +328,36 @@ def cmd_optimum(args: argparse.Namespace, ledger: dict[str, object]) -> None:
         recipes[axis] = best["recipe"]
         print(f"{axis}: predicted {best['predicted']:.4f}")
     path = write_submission(ledger, args.name, recipes, "calibrated optimum")
+    print(f"wrote {path}")
+
+
+def cmd_next(args: argparse.Namespace, ledger: dict[str, object]) -> None:
+    """Current optimum plus one unmeasured component per axis, as a probe file."""
+    components, _ = load_components(ledger)
+    scored = scored_by_axis(ledger)
+    probe = {"valence": args.valence_component, "arousal": args.arousal_component}
+    recipes = {}
+    for axis in AXES:
+        solution = solve_axis(components[axis], scored[axis])
+        best = optimum(components[axis], solution, args.ridge)
+        recipe = {**best["recipe"], "weights": dict(best["recipe"]["weights"])}
+        name = probe[axis]
+        if name:
+            if name in solution["names"]:
+                raise ValueError(f"{name} is already measured on {axis}")
+            base = blend_raw(components[axis], recipe["weights"])
+            share = args.share / (1.0 - args.share)
+            weight = args.sign * np.sqrt(share * base.var() / components[axis][name].var())
+            recipe["weights"][name] = float(weight)
+            neutral = predict(components[axis], with_component(solution, name, neutral_value(components[axis], solution, name)), recipe)
+            print(
+                f"{axis}: optimum {best['predicted']:.4f}; probe adds {name} (weight {weight:.4f}, ~{args.share:.0%} of variance); "
+                f"score if {name} adds nothing: {neutral:.4f}"
+            )
+        else:
+            print(f"{axis}: optimum only, predicted {best['predicted']:.4f}")
+        recipes[axis] = recipe
+    path = write_submission(ledger, args.name, recipes, f"probe: valence+{probe['valence']}, arousal+{probe['arousal']}")
     print(f"wrote {path}")
 
 
@@ -329,6 +392,14 @@ def main() -> None:
     best.add_argument("--name", required=True)
     best.add_argument("--ridge", type=float, default=1e-3)
 
+    nxt = sub.add_parser("next", help="write current optimum + one new component per axis")
+    nxt.add_argument("--name", required=True)
+    nxt.add_argument("--valence-component", default=None)
+    nxt.add_argument("--arousal-component", default=None)
+    nxt.add_argument("--share", type=float, default=0.25, help="target variance share of the probed component")
+    nxt.add_argument("--sign", type=float, default=1.0, choices=(1.0, -1.0))
+    nxt.add_argument("--ridge", type=float, default=1e-3)
+
     args = parser.parse_args()
     ledger = load_ledger(args.ledger)
     {
@@ -337,6 +408,7 @@ def main() -> None:
         "record": cmd_record,
         "solve": cmd_solve,
         "optimum": cmd_optimum,
+        "next": cmd_next,
     }[args.command](args, ledger)
     save_ledger(ledger, args.ledger)
 
