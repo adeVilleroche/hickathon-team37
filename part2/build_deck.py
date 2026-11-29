@@ -94,6 +94,15 @@ STATS = [
     },
 ]
 
+SUPERLATIVES = {
+    "heat": ("Hottest", "Coolest"),
+    "sunshine": ("Sunniest", "Gloomiest"),
+    "swings": ("Most volatile", "Steadiest"),
+    "fight": ("Most combative", "Most peaceful"),
+    "teamwork": ("Most collective", "Least collective"),
+    "hedging": ("Most cautious", "Most assertive"),
+}
+
 # Features compared in the "protocol vs mood" analysis.
 ANALYSIS_FEATURES = {
     "exclamation_density": ("Exclamation marks", "protocol"),
@@ -145,19 +154,35 @@ def build_cards(tagged: pd.DataFrame) -> tuple[pd.DataFrame, list[dict]]:
     records = []
     for _, row in cards.iterrows():
         same_topic = cards[cards["topic"] == row["topic"]]
-        tells = []
+        candidates = []  # (gap to the runner-up, phrase) for stats where this card is first or last
         for stat in STATS:
-            order = same_topic.sort_values(stat["key"], ascending=False)["source"].tolist()
-            rank = order.index(row["source"]) + 1
-            tells.append((abs(row[stat["key"]] - 50), stat, rank, len(order)))
-        tells.sort(key=lambda t: -t[0])
-        best = next((t for t in tells if t[1]["kind"] != "trap"), tells[0])
-        _, stat, rank, total = best
-        position = "the most" if rank == 1 else "the least" if rank == total else f"#{rank} of {total} for"
-        if rank in (1, total):
-            tell = f"{position} {stat['label'].lower()} on {row['topic'].lower()} of all {total} chambers"
+            if stat["kind"] == "trap":
+                continue
+            values = same_topic.set_index("source")[stat["key"]].sort_values(ascending=False)
+            others = values.drop(row["source"])
+            if values.index[0] == row["source"]:
+                candidates.append((row[stat["key"]] - others.max(), SUPERLATIVES[stat["key"]][0]))
+            elif values.index[-1] == row["source"]:
+                candidates.append((others.min() - row[stat["key"]], SUPERLATIVES[stat["key"]][1]))
+        if candidates:
+            _, word = max(candidates)
+            tell = f"{word} {row['topic']} debate of all {len(same_topic)} chambers."
         else:
-            tell = f"{position} {stat['label'].lower()} on {row['topic'].lower()}"
+            best = max((s for s in STATS if s["kind"] != "trap"), key=lambda s: row[s["key"]])
+            tell = f"Strongest suit: {best['label']} ({row[best['key']]}/100)."
+        own = cards[cards["source"] == row["source"]]
+        inside = []
+        for stat in STATS:
+            if stat["kind"] == "trap":
+                continue
+            values = own.set_index("topic")[stat["key"]]
+            others = values.drop(row["topic"])
+            if row[stat["key"]] > others.max():
+                inside.append((row[stat["key"]] - others.max(), SUPERLATIVES[stat["key"]][0]))
+            elif row[stat["key"]] < others.min():
+                inside.append((others.min() - row[stat["key"]], SUPERLATIVES[stat["key"]][1]))
+        name = CHAMBERS[row["source"]]["name"]
+        topic_fact = f"{max(inside)[1]} topic in the {name}." if inside else ""
         records.append(
             {
                 "id": f"{row['source']}|{row['topic']}",
@@ -167,7 +192,8 @@ def build_cards(tagged: pd.DataFrame) -> tuple[pd.DataFrame, list[dict]]:
                 "years": [int(row["year_min"]), int(row["year_max"])],
                 "stats": {s["key"]: int(row[s["key"]]) for s in STATS},
                 "raw": {c: round(float(row[c]), 5) for c in raw_cols},
-                "tell": tell[0].upper() + tell[1:] + ".",
+                "tell": tell,
+                "topic_fact": topic_fact,
             }
         )
     return cards, records

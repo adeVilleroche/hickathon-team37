@@ -1,0 +1,985 @@
+<title>Chamber Clash</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: a night-time hemicycle. The page is the debating floor (ink navy), cards are paper order-papers
+   dealt onto it; one gold accent (the Speaker's mace) marks whatever you can act on. Single committed dark look. */
+:root {
+  color-scheme: dark;
+  --floor: #0e1522;
+  --floor-2: #151f31;
+  --floor-3: #1d2a40;
+  --rule: #2b3a54;
+  --ink: #e8ecf2;
+  --muted: #97a3b8;
+  --paper: #f2f3f5;
+  --paper-2: #e2e5ea;
+  --paper-ink: #141a25;
+  --paper-muted: #586274;
+  --mace: #f0bf4c;
+  --mace-ink: #1c1405;
+  --win: #43c487;
+  --lose: #f06464;
+  --trap: #e2463f;
+  --c-assemblee: #338ced;
+  --c-senat: #e76624;
+  --c-uk_commons: #00a888;
+  --c-us_congress: #d28e05;
+  --c-it_camera: #e24d8b;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 10px;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--floor); color: var(--ink); }
+body { font-family: var(--body); font-size: 15px; line-height: 1.5; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--mace); outline-offset: 2px; }
+.wrap {
+  max-width: 1080px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 48px;
+}
+
+/* masthead */
+.mast { display: grid; grid-template-columns: auto 1fr; gap: 20px; align-items: center; padding-block: 8px 18px; }
+.mast svg { width: 150px; height: auto; display: block; }
+.mast h1 { font-family: var(--display); font-weight: 800; font-size: clamp(30px, 6vw, 52px); line-height: 1; margin: 0; letter-spacing: -0.02em; }
+.mast p { margin: 8px 0 0; color: var(--muted); max-width: 58ch; text-wrap: balance; }
+.mast p b { color: var(--ink); font-weight: 600; }
+@media (max-width: 560px) { .mast { grid-template-columns: 1fr; } .mast svg { width: 120px; } }
+
+/* tabs */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); margin-bottom: 20px; overflow-x: auto; }
+.tab { background: none; border: 0; padding: 10px 14px; color: var(--muted); cursor: pointer; font-weight: 600; border-bottom: 2px solid transparent; white-space: nowrap; }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--mace); }
+
+/* buttons */
+.btn { background: var(--floor-3); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 16px; cursor: pointer; font-weight: 600; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--mace); color: var(--mace-ink); border-color: var(--mace); }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn:disabled { opacity: .5; cursor: default; }
+
+/* start screen */
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.mode { background: var(--floor-2); border: 1px solid var(--rule); border-radius: var(--r); padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.mode h2 { font-family: var(--display); font-size: 24px; margin: 0; font-weight: 700; }
+.mode p { margin: 0; color: var(--muted); }
+.eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--mace); }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button { background: var(--floor); border: 1px solid var(--rule); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--floor); border-color: var(--ink); }
+.seg-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.mode .go { margin-top: auto; align-self: flex-start; }
+input[type=text] { background: var(--floor); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; color: var(--ink); font: inherit; width: 100%; max-width: 260px; }
+.howto { margin-top: 16px; color: var(--muted); font-size: 14px; max-width: 75ch; }
+
+/* table */
+.hud { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+.hud .counts { display: flex; gap: 18px; font-family: var(--mono); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.hud .counts b { color: var(--ink); font-size: 18px; }
+.prompt { font-family: var(--display); font-size: 20px; font-weight: 700; }
+.board { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+@media (max-width: 700px) { .board { grid-template-columns: 1fr; } }
+.side-label { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px 2px; }
+
+/* card: collectible frame in the chamber colour, title banner, picture window, stat ledger */
+.card { background: var(--chamber); padding: 6px; border-radius: 18px; color: var(--paper-ink); box-shadow: 0 14px 34px rgba(0,0,0,.45); position: relative; overflow: hidden; max-width: 440px; margin-inline: auto; }
+.card > * { background: var(--paper); }
+.tt-head { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px 12px 0 0; }
+.code { font-family: var(--mono); font-weight: 700; font-size: 13px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--paper-ink); color: var(--paper); }
+.titles { min-width: 0; }
+.card h3 { font-family: var(--display); font-size: 24px; line-height: 1.05; margin: 0; font-weight: 800; letter-spacing: -0.01em; }
+.card .cham { font-size: 12px; color: var(--paper-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flag { width: 36px; height: 24px; border-radius: 3px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.18); display: block; flex: none; }
+.flag svg { width: 100%; height: 100%; display: block; }
+.art { position: relative; aspect-ratio: 200 / 110; padding: 0 8px; }
+.art .scene { width: 100%; height: 100%; display: block; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.scene .bldg { fill: #1b2331; }
+.scene .bldg .win { fill: #ffd98a; opacity: .85; }
+.scene .pole { stroke: #1b2331; stroke-width: 1.5; }
+.scene .ground { fill: #273041; }
+.scene .sun circle { fill: #ffe07a; }
+.scene .sun line { stroke: #ffe07a; stroke-width: 2; stroke-linecap: round; }
+.scene .cloud { fill: #fbfcfe; opacity: .95; }
+.scene .cloud.dark { fill: #5d6777; opacity: .95; }
+.scene .rain { stroke: #a9bfdc; stroke-width: 1.4; stroke-linecap: round; }
+.scene .bolt { fill: #ffd23f; stroke: #8a6a00; stroke-width: .6; }
+.scene .wind path { fill: none; stroke: #ffffff; stroke-width: 1.6; stroke-linecap: round; opacity: .8; }
+.scene .fog { fill: #ffffff; opacity: .5; }
+.scene .badge { fill: rgba(14,21,34,.86); stroke: #fff; stroke-width: 1.2; }
+.scene .icon { fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.scene .icon .fill { fill: #fff; stroke: none; }
+.forecast { font-size: 12px; color: var(--paper-muted); padding: 6px 14px 0; font-style: italic; }
+.stats { list-style: none; margin: 0; padding: 6px 8px 4px; display: grid; gap: 1px; }
+.stat { display: grid; grid-template-columns: 7.6em 1fr 2.4em; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 6px; border: 2px solid transparent; background: none; width: 100%; text-align: left; color: var(--paper-ink); }
+.stats li:nth-child(odd) .stat:not(.picked) { background: rgba(20,26,37,.04); }
+.stat .name { font-weight: 600; font-size: 14px; display: flex; gap: 6px; align-items: center; }
+.stat .bar { height: 7px; background: var(--paper-2); border-radius: 4px; overflow: hidden; }
+.stat .bar i { display: block; height: 100%; background: var(--paper-ink); border-radius: 0 4px 4px 0; }
+.stat .val { font-family: var(--mono); font-weight: 700; font-size: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+.stat.trap .bar i { background: repeating-linear-gradient(135deg, var(--trap) 0 4px, #f3a19c 4px 7px); }
+.trap-tag { font-family: var(--mono); font-size: 9px; letter-spacing: .08em; background: var(--trap); color: #fff; padding: 1px 4px; border-radius: 3px; }
+button.stat { cursor: pointer; }
+button.stat:hover { background: #fff6dc !important; border-color: var(--mace); }
+.stat.picked { border-color: var(--mace); background: #fff3cf; }
+.stat.picked.won .val { color: #0d7a48; }
+.stat.picked.lost .val { color: #b42323; }
+.card .foot { padding: 6px 14px 10px; font-size: 12px; color: var(--paper-muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-variant-numeric: tabular-nums; border-radius: 0 0 12px 12px; }
+/* record cards: a foil sheen and a ribbon */
+.ribbon { position: absolute; top: 10px; right: -30px; transform: rotate(35deg); background: linear-gradient(90deg, #b8860b, #ffe08a, #b8860b); color: #3a2a00; font-family: var(--mono); font-weight: 700; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; padding: 3px 34px; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+.art { overflow: hidden; }
+.card.foil { background: linear-gradient(135deg, var(--chamber), #ffe7a3 30%, var(--chamber) 55%, #b6e3ff 80%, var(--chamber)); background-size: 300% 300%; animation: foil 6s ease-in-out infinite; }
+.card.foil::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 18px; background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.35) 48%, transparent 60%); background-size: 250% 100%; animation: sheen 3.5s ease-in-out infinite; mix-blend-mode: soft-light; }
+@keyframes foil { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+@keyframes sheen { 0% { background-position: 120% 0; } 100% { background-position: -120% 0; } }
+/* card back */
+.card.back { background: var(--floor-3); border: 6px solid var(--rule); padding: 0; min-height: 520px; display: grid; place-items: center; }
+.card.back > * { background: none; }
+.back-inner { display: grid; justify-items: center; gap: 10px; padding: 24px; text-align: center; width: 100%; height: 100%; align-content: center; background: repeating-linear-gradient(45deg, rgba(255,255,255,.03) 0 10px, transparent 10px 20px) !important; }
+.back-inner svg { width: 150px; height: auto; }
+.back-title { font-family: var(--display); font-weight: 800; font-size: 26px; color: var(--ink); }
+.back-label { font-family: var(--mono); font-size: 12px; color: var(--mace); letter-spacing: .06em; }
+.card.flip { animation: flip .5s ease; }
+@keyframes flip { from { transform: perspective(900px) rotateY(90deg); } to { transform: perspective(900px) rotateY(0); } }
+@media (prefers-reduced-motion: reduce) { .card.flip, .card.foil, .card.foil::after { animation: none; } }
+
+/* verdict */
+.verdict { margin-top: 18px; background: var(--floor-2); border: 1px solid var(--rule); border-radius: var(--r); padding: 16px 18px; display: grid; gap: 8px; }
+.verdict .line { font-family: var(--display); font-size: 22px; font-weight: 700; }
+.verdict .line.win { color: var(--win); }
+.verdict .line.lose { color: var(--lose); }
+.verdict p { margin: 0; }
+.verdict .why { color: var(--muted); }
+.verdict .why b { color: var(--ink); font-weight: 600; }
+.trapnote { border-left: 4px solid var(--trap); padding: 6px 10px; background: rgba(226,70,63,.1); border-radius: 0 6px 6px 0; }
+.verdict .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+
+/* end + leaderboard */
+.end { background: var(--floor-2); border: 1px solid var(--rule); border-radius: var(--r); padding: 22px; display: grid; gap: 12px; }
+.end h2 { font-family: var(--display); font-size: 32px; margin: 0; }
+.bigscore { font-family: var(--mono); font-size: 44px; font-weight: 700; color: var(--mace); line-height: 1; }
+.lesson { max-width: 70ch; }
+.board-lb { background: var(--floor-2); border: 1px solid var(--rule); border-radius: var(--r); padding: 16px 18px; }
+.board-lb h3 { margin: 0 0 8px; font-family: var(--display); font-size: 20px; }
+.board-lb ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.board-lb li { display: grid; grid-template-columns: 2em 1fr auto; gap: 8px; padding: 6px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.board-lb li.me { background: rgba(240,191,76,.14); }
+.board-lb .rank { font-family: var(--mono); color: var(--muted); }
+.board-lb .pts { font-family: var(--mono); font-weight: 700; }
+.board-lb .note { color: var(--muted); font-size: 13px; }
+.lb-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+@media (max-width: 760px) { .lb-grid { grid-template-columns: 1fr; } }
+
+/* join overlay (projected on the big screen) */
+.join { position: fixed; inset: 0; z-index: 30; background: rgba(8,12,20,.96); display: grid; place-items: center; overflow-y: auto;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.join-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 36px; align-items: center; max-width: 980px; width: 100%; }
+.join .qr { background: #fff; border-radius: 16px; padding: 12px; width: min(380px, 80vw); }
+.join .qr svg { width: 100%; height: auto; display: block; }
+.join h2 { font-family: var(--display); font-size: clamp(32px, 6vw, 60px); line-height: 1; margin: 0 0 18px; letter-spacing: -0.02em; }
+.join ol { margin: 0 0 18px; padding-left: 1.2em; font-size: clamp(16px, 2.2vw, 22px); display: grid; gap: 8px; }
+.join .url { font-family: var(--mono); font-size: 14px; color: var(--mace); word-break: break-all; user-select: all; }
+.join .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+@media (max-width: 720px) { .join-card { grid-template-columns: 1fr; justify-items: center; text-align: left; } }
+.voice-toggle[aria-pressed="true"] { border-color: var(--mace); color: var(--mace); }
+
+/* explore */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.panel { background: var(--floor-2); border: 1px solid var(--rule); border-radius: var(--r); padding: 18px; margin-bottom: 18px; min-width: 0; }
+.panel h2 { font-family: var(--display); font-size: 22px; margin: 0 0 4px; }
+.panel .sub { color: var(--muted); margin: 0 0 14px; max-width: 75ch; }
+.scroll { overflow-x: auto; }
+table.heat { border-collapse: separate; border-spacing: 2px; font-size: 13px; min-width: 720px; }
+table.heat th { font-weight: 600; color: var(--muted); padding: 4px 6px; text-align: left; }
+table.heat thead th { font-size: 12px; vertical-align: bottom; max-width: 80px; }
+table.heat td { width: 62px; height: 40px; text-align: center; font-family: var(--mono); font-weight: 700; border-radius: 4px; cursor: default; }
+table.heat th.row { white-space: nowrap; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--chamber); margin-right: 6px; vertical-align: middle; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 10px; align-items: center; }
+.ramp { width: 140px; height: 10px; border-radius: 3px; background: linear-gradient(90deg, #1b2a42, #2b5d9c, #519ced, #b6d5f8); }
+.bars { display: grid; gap: 6px; }
+.barrow { display: grid; grid-template-columns: 11em 1fr 4.5em 4.5em; gap: 10px; align-items: center; font-size: 13px; }
+.barrow .track { height: 14px; background: var(--floor); border-radius: 3px; overflow: hidden; }
+.barrow .track i { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.barrow .num { font-family: var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.barrow.head { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.k-protocol { background: var(--trap); }
+.k-emotion { background: #519ced; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+@media (max-width: 560px) { .barrow { grid-template-columns: 8em 1fr 3.6em; } .barrow .ratio { display: none; } }
+.tip { position: fixed; pointer-events: none; background: var(--paper); color: var(--paper-ink); padding: 8px 10px; border-radius: 6px; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.4); z-index: 20; max-width: 260px; }
+.prose { max-width: 70ch; }
+.prose h2 { font-family: var(--display); font-size: 24px; margin: 22px 0 6px; }
+.prose p, .prose li { color: #c9d1de; }
+.prose b { color: var(--ink); }
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.finding { background: var(--floor-2); border: 1px solid var(--rule); border-radius: var(--r); padding: 14px 16px; }
+.finding .n { font-family: var(--mono); font-size: 28px; font-weight: 700; color: var(--mace); line-height: 1.1; }
+.finding p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+</style>
+
+<div class="wrap">
+  <header class="mast">
+    <svg id="hemi" viewBox="0 0 160 88" role="img" aria-label="A hemicycle of 50 seats, one per card, coloured by chamber"></svg>
+    <div>
+      <h1>Chamber Clash</h1>
+      <p>A card battle across <b>five parliaments</b> and <b>ten topics</b>, built from 1.68 million speeches. Every card is a chamber debating one subject. Pick the stat you think wins and see whether the chamber's emotion is real or just protocol.</p>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-play" aria-selected="true" data-view="play">Play</button>
+    <button class="tab" role="tab" id="tab-explore" aria-selected="false" data-view="explore">Explore the deck</button>
+    <button class="tab" role="tab" id="tab-about" aria-selected="false" data-view="about">How it works</button>
+  </nav>
+
+  <main>
+    <section id="view-play"></section>
+    <section id="view-explore" hidden></section>
+    <section id="view-about" hidden></section>
+  </main>
+</div>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+const DECK = /*__DECK__*/null;
+const JOIN = /*__JOIN__*/null;
+const CH = DECK.chambers;
+const STATS = DECK.stats;
+const STAT = Object.fromEntries(STATS.map(s => [s.key, s]));
+const CARDS = DECK.cards;
+const FRENCH = new Set(["assemblee", "senat"]);
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const $ = (sel, root = document) => root.querySelector(sel);
+function el(tag, attrs = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k === "style") node.setAttribute("style", v);
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) node.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return node;
+}
+const fmt = n => n.toLocaleString("en-US");
+const storage = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+/* ---------- hemicycle masthead: 50 seats = 50 cards ---------- */
+(function drawHemicycle() {
+  const svg = $("#hemi");
+  const order = ["assemblee", "senat", "uk_commons", "us_congress", "it_camera"];
+  const rows = [{ r: 30, n: 8 }, { r: 44, n: 12 }, { r: 58, n: 14 }, { r: 72, n: 16 }];
+  const seats = [];
+  rows.forEach((row, ri) => {
+    for (let i = 0; i < row.n; i++) {
+      const a = Math.PI - (Math.PI * (i + 0.5)) / row.n;
+      seats.push({ a, x: 80 + row.r * Math.cos(a), y: 82 - row.r * Math.sin(a), ri });
+    }
+  });
+  seats.sort((p, q) => q.a - p.a || p.ri - q.ri);
+  seats.forEach((s, i) => {
+    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    c.setAttribute("cx", s.x.toFixed(1)); c.setAttribute("cy", s.y.toFixed(1)); c.setAttribute("r", "4.2");
+    c.setAttribute("fill", getComputedStyle(document.documentElement).getPropertyValue("--c-" + order[Math.floor(i / 10)]).trim());
+    svg.append(c);
+  });
+})();
+
+/* ---------- tabs ---------- */
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => showView(t.dataset.view)));
+function showView(name) {
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", String(t.dataset.view === name)));
+  for (const v of ["play", "explore", "about"]) $("#view-" + v).hidden = v !== name;
+  if (name === "explore") renderExplore();
+}
+
+/* ---------- randomness ---------- */
+function mulberry32(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function hashString(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function shuffle(list, rand) { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+/* ---------- Voice of the Speaker (tts capability; silent where unavailable) ---------- */
+const Speaker = { tts: null, on: storage.get("cc-voice") !== "off" };
+(async () => {
+  const use = window.claude && typeof window.claude.use === "function" ? window.claude.use.bind(window.claude) : null;
+  if (!use) return;
+  try { Speaker.tts = await use("tts"); } catch { Speaker.tts = null; }
+  if (Speaker.tts) renderPlay();
+})();
+function say(...lines) {
+  const text = lines.filter(Boolean).join(" ");
+  if (!Speaker.tts || !Speaker.on || !text) return;
+  Speaker.tts.speak(text, { voice: "rounded", rate: 1.05, language: "en" }).catch(e => {
+    if (e && e.code === "not_granted") { Speaker.tts = null; renderPlay(); }
+  });
+}
+function voiceToggle() {
+  if (!Speaker.tts) return null;
+  return el("button", { class: "btn voice-toggle", "aria-pressed": String(Speaker.on), onclick: () => {
+    Speaker.on = !Speaker.on;
+    storage.set("cc-voice", Speaker.on ? "on" : "off");
+    if (!Speaker.on) Speaker.tts.stop().catch(() => {});
+    else say("Order, order!");
+    renderPlay();
+  } }, Speaker.on ? "Speaker's voice: on" : "Speaker's voice: off");
+}
+
+/* ---------- join overlay with QR code ---------- */
+function showJoin() {
+  const qr = el("div", { class: "qr", role: "img", "aria-label": "QR code linking to Chamber Clash" });
+  qr.innerHTML = JOIN.qr;
+  const copy = el("button", { class: "btn", onclick: async () => {
+    try { await navigator.clipboard.writeText(JOIN.url); copy.textContent = "Link copied"; }
+    catch { const r = document.createRange(); r.selectNodeContents(url); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); copy.textContent = "Link selected, press Ctrl+C"; }
+  } }, "Copy link");
+  const url = el("div", { class: "url" }, JOIN.url);
+  const close = el("button", { class: "btn primary", onclick: () => overlay.remove() }, "Close");
+  const overlay = el("div", { class: "join", role: "dialog", "aria-modal": "true", "aria-label": "Join the ceremony challenge" },
+    el("div", { class: "join-card" }, qr, el("div", {},
+      el("div", { class: "eyebrow" }, `Ceremony challenge · code ${setup.code}`),
+      el("h2", {}, "Join the Chamber Clash"),
+      el("ol", {},
+        el("li", {}, "Scan the code with your phone camera."),
+        el("li", {}, "Tap Ceremony challenge and add a nickname."),
+        el("li", {}, "Play the same 10 hands as everyone else and beat the Analyst."),
+      ),
+      url,
+      el("div", { class: "row" }, copy, close),
+    )));
+  overlay.addEventListener("keydown", e => { if (e.key === "Escape") overlay.remove(); });
+  document.body.append(overlay);
+  close.focus();
+}
+
+/* ---------- game state ---------- */
+const LEVELS = {
+  rookie: { label: "Rookie", blurb: "picks a stat at random" },
+  analyst: { label: "Analyst", blurb: "plays its card's best emotion stat" },
+  hunter: { label: "Protocol Hunter", blurb: "plays its best stat, and loves the Shouting trap" },
+};
+const setup = {
+  level: storage.get("cc-level") || "analyst",
+  length: storage.get("cc-length") || "quick",
+  turns: storage.get("cc-turns") || "you",
+  code: "HICK26",
+  alias: storage.get("cc-alias") || "",
+};
+let G = null;
+
+function newGame(mode) {
+  const live = mode === "live";
+  const rand = live ? mulberry32(hashString("chamber-clash:" + setup.code.trim().toUpperCase())) : mulberry32((Math.random() * 2 ** 32) >>> 0);
+  const deck = shuffle(CARDS, rand);
+  G = {
+    mode, live,
+    level: live ? "analyst" : setup.level,
+    classic: !live && setup.turns === "classic",
+    maxRounds: live || setup.length === "quick" ? 10 : Infinity,
+    you: deck.filter((_, i) => i % 2 === 0),
+    cpu: deck.filter((_, i) => i % 2 === 1),
+    pot: [],
+    round: 1, chooser: "you", phase: "pick", cpuChoice: null,
+    score: 0, streak: 0, wins: 0, losses: 0, ties: 0, trapWins: 0, trapPicks: 0, cpuTrapWins: 0,
+    last: null, rand,
+  };
+  renderPlay();
+  say(live ? "Order, order! The ceremony challenge is open. Ten hands, the same for every member." : "Order, order! The House will come to order. The cards are dealt.");
+}
+
+function cpuPick(card) {
+  const keys = STATS.map(s => s.key);
+  if (G.level === "rookie") return keys[Math.floor(Math.random() * keys.length)];
+  const pool = G.level === "hunter" ? keys : keys.filter(k => STAT[k].kind !== "trap");
+  return pool.reduce((best, k) => (card.stats[k] > card.stats[best] ? k : best), pool[0]);
+}
+
+function resolve(statKey) {
+  if (G.phase !== "pick" && G.phase !== "cpu-pick") return;
+  const a = G.you[0], b = G.cpu[0];
+  const va = a.stats[statKey], vb = b.stats[statKey];
+  const outcome = va > vb ? "win" : va < vb ? "lose" : "tie";
+  const chooser = G.chooser;
+  const trap = STAT[statKey].kind === "trap";
+  if (chooser === "you" && trap) G.trapPicks++;
+  G.you.shift(); G.cpu.shift();
+  if (outcome === "win") {
+    G.you.push(a, b, ...G.pot); G.pot = [];
+    G.wins++; G.streak++;
+    G.score += (trap ? 50 : 100) + 25 * (G.streak - 1);
+    if (trap) G.trapWins++;
+  } else if (outcome === "lose") {
+    G.cpu.push(b, a, ...G.pot); G.pot = [];
+    G.losses++; G.streak = 0;
+    if (trap) G.cpuTrapWins++;
+  } else {
+    G.pot.push(a, b); G.ties++;
+  }
+  G.last = { a, b, statKey, outcome, chooser };
+  // Default: you call the stat every round. Classic rules: the round's winner calls the next one.
+  if (G.classic && outcome !== "tie") G.chooser = outcome === "win" ? "you" : "cpu";
+  G.phase = "reveal";
+  renderPlay();
+  const s = STAT[statKey];
+  const line = outcome === "win" ? `The ayes have it! The ${CH[a.chamber].name} takes the round on ${s.label}, ${va} to ${vb}.`
+    : outcome === "lose" ? `The noes have it. The ${CH[b.chamber].name} wins on ${s.label}, ${vb} to ${va}.`
+    : `A tied division at ${va}. Both cards go to the Speaker's box.`;
+  const extra = trap ? "Order! That was the Shouting trap. Exclamation marks measure the transcriber, not the temper."
+    : outcome === "tie" ? "" : (outcome === "win" ? a : b).tell;
+  say(line, extra);
+}
+
+function nextRound() {
+  const over = G.you.length === 0 || G.cpu.length === 0 || G.round >= G.maxRounds;
+  if (over) {
+    G.phase = "over"; renderPlay(); onGameOver();
+    const diff = G.you.length - G.cpu.length;
+    say(diff > 0 ? "The ayes have it, the ayes have it! Unlock!" : diff < 0 ? "The noes have it. The motion falls." : "A hung parliament!", `Final score: ${G.score} points.`);
+    return;
+  }
+  G.round++;
+  G.phase = "pick";
+  G.cpuChoice = null;
+  if (G.chooser === "cpu") { G.cpuChoice = cpuPick(G.cpu[0]); G.phase = "cpu-pick"; }
+  renderPlay();
+  if (G.phase === "cpu-pick") say(`The ${LEVELS[G.level].label} calls ${STAT[G.cpuChoice].label}.`);
+}
+
+/* ---------- card art: flags, buildings, topic icons, debate weather ---------- */
+const CHAMBER_ORDER = ["assemblee", "senat", "uk_commons", "us_congress", "it_camera"];
+function cardCode(card) { return "ABCDE"[CHAMBER_ORDER.indexOf(card.chamber)] + (DECK.topics.indexOf(card.topic) + 1); }
+
+const FLAGS = (() => {
+  const tri = (a, b, c) => `<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="10" height="20" fill="${a}"/><rect x="10" width="10" height="20" fill="${b}"/><rect x="20" width="10" height="20" fill="${c}"/></svg>`;
+  let us = `<svg viewBox="0 0 38 20" aria-hidden="true">`;
+  for (let i = 0; i < 13; i++) us += `<rect y="${(i * 20 / 13).toFixed(2)}" width="38" height="${(20 / 13 + 0.05).toFixed(2)}" fill="${i % 2 ? "#fff" : "#b22234"}"/>`;
+  us += `<rect width="15.2" height="10.77" fill="#3c3b6e"/>`;
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) us += `<circle cx="${(1.4 + c * 2.5).toFixed(2)}" cy="${(1.3 + r * 2.05).toFixed(2)}" r="0.55" fill="#fff"/>`;
+  us += `</svg>`;
+  const uk = `<svg viewBox="0 0 60 30" aria-hidden="true"><rect width="60" height="30" fill="#012169"/><path d="M0,0 60,30 M60,0 0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 60,30 M60,0 0,30" stroke="#c8102e" stroke-width="2"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#c8102e" stroke-width="6"/></svg>`;
+  return { "France": tri("#002395", "#ffffff", "#ed2939"), "Italy": tri("#009246", "#ffffff", "#ce2b37"), "United Kingdom": uk, "United States": us };
+})();
+
+function windows(x0, y0, cols, rows, dx, dy, w = 3, h = 5) {
+  let s = "";
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) s += `<rect x="${x0 + c * dx}" y="${y0 + r * dy}" width="${w}" height="${h}" class="win"/>`;
+  return s;
+}
+const BUILDINGS = {
+  // Palais Bourbon: pediment over twelve columns
+  assemblee: () => {
+    let s = `<rect x="8" y="62" width="30" height="38"/><rect x="162" y="62" width="30" height="38"/>` + windows(12, 68, 4, 3, 7, 10) + windows(166, 68, 4, 3, 7, 10);
+    s += `<rect x="30" y="94" width="140" height="6"/><rect x="36" y="89" width="128" height="5"/><rect x="40" y="52" width="120" height="7"/><polygon points="36,52 100,30 164,52"/>`;
+    for (let i = 0; i < 12; i++) s += `<rect x="${44 + i * 10}" y="59" width="5" height="30"/>`;
+    return s + `<line x1="100" y1="30" x2="100" y2="16" class="pole"/>`;
+  },
+  // Palais du Luxembourg: domed central pavilion between two wings
+  senat: () => {
+    let s = `<rect x="14" y="62" width="172" height="38"/><rect x="14" y="52" width="30" height="48"/><rect x="156" y="52" width="30" height="48"/><rect x="78" y="46" width="44" height="54"/>`;
+    s += `<path d="M80 46 A20 18 0 0 1 120 46 Z"/><rect x="96" y="22" width="8" height="8"/><rect x="99" y="16" width="2" height="6"/>`;
+    return s + windows(48, 68, 4, 2, 7, 12) + windows(126, 68, 4, 2, 7, 12) + windows(18, 58, 3, 3, 8, 12) + windows(160, 58, 3, 3, 8, 12) + windows(86, 60, 4, 3, 8, 12);
+  },
+  // Westminster: long Gothic front and the clock tower
+  uk_commons: () => {
+    let s = `<rect x="6" y="64" width="152" height="36"/>`;
+    for (let i = 0; i < 10; i++) s += `<polygon points="${8 + i * 15},64 ${12 + i * 15},54 ${16 + i * 15},64"/>`;
+    s += `<rect x="40" y="48" width="14" height="16"/><polygon points="40,48 47,36 54,48"/>`;
+    s += `<rect x="160" y="26" width="20" height="74"/><polygon points="158,26 170,4 182,26"/><circle cx="170" cy="38" r="6.5" class="win"/>`;
+    return s + windows(10, 70, 18, 2, 8, 13, 2.5, 7);
+  },
+  // Capitol: dome on a colonnaded drum over two long wings
+  us_congress: () => {
+    let s = `<rect x="6" y="72" width="188" height="28"/><rect x="58" y="60" width="84" height="40"/><polygon points="80,60 100,51 120,60"/>`;
+    s += `<rect x="74" y="42" width="52" height="18"/><path d="M70 43 A30 28 0 0 1 130 43 Z"/><rect x="96" y="12" width="8" height="6"/><rect x="98" y="6" width="4" height="6"/>`;
+    for (let i = 0; i < 8; i++) s += `<rect x="${77 + i * 6.2}" y="44" width="2.6" height="14" class="win"/>`;
+    return s + windows(10, 78, 7, 2, 7, 10) + windows(144, 78, 7, 2, 7, 10) + windows(64, 66, 9, 3, 8.5, 10);
+  },
+  // Montecitorio: palazzo with a bell gable and a central balcony
+  it_camera: () => {
+    let s = `<rect x="16" y="50" width="168" height="50"/><rect x="68" y="38" width="64" height="62"/><rect x="90" y="24" width="20" height="14"/><path d="M90 24 A10 8 0 0 1 110 24 Z"/><circle cx="100" cy="30" r="4" class="win"/>`;
+    s += `<rect x="82" y="64" width="36" height="3"/><line x1="100" y1="16" x2="100" y2="4" class="pole"/>`;
+    return s + windows(22, 56, 5, 3, 9, 13) + windows(138, 56, 5, 3, 9, 13) + windows(74, 46, 6, 2, 9, 12) + windows(78, 72, 5, 2, 9, 12);
+  },
+};
+const TOPIC_ICONS = {
+  "Economy & jobs": `<path d="M3 20V11l5 3v-3l5 3V6h4v14Z"/><path d="M2 20h20"/>`,
+  "Public finances": `<ellipse cx="12" cy="7" rx="7" ry="2.5"/><path d="M5 7v9a7 2.5 0 0 0 14 0V7"/><path d="M5 11.5a7 2.5 0 0 0 14 0"/>`,
+  "Pensions & welfare": `<path d="M3 12a9 8 0 0 1 18 0Z"/><path d="M12 12v6a2 2 0 0 1-4 0"/>`,
+  "Immigration": `<rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 8V5h6v3"/><path d="M4 13h16"/>`,
+  "Europe": Array.from({ length: 12 }, (_, i) => `<circle cx="${(12 + 7 * Math.cos(i * Math.PI / 6)).toFixed(2)}" cy="${(12 + 7 * Math.sin(i * Math.PI / 6)).toFixed(2)}" r="1.3" class="fill"/>`).join(""),
+  "Climate & energy": `<path d="M12 11v10"/><path d="M12 10V3M12 10l-6.5 3.5M12 10l6.5 3.5"/><circle cx="12" cy="10" r="1.4" class="fill"/>`,
+  "Health": `<path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6Z"/>`,
+  "Democracy": `<rect x="4" y="11" width="16" height="9" rx="1"/><path d="M8 11V5h8v6"/><path d="M9 14h6"/>`,
+  "Defence & world": `<circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="3.5" ry="8"/><path d="M4 12h16"/>`,
+  "Digital & AI": `<rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>`,
+};
+
+function mix(c1, c2, t) {
+  const p = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const [a, b] = [p(c1), p(c2)];
+  return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+function skyColors(heat) {
+  const stops = [[0, "#5d93cf", "#d6e8fa"], [50, "#8d9fcf", "#f3dcc4"], [100, "#de5a3a", "#ffcf8c"]];
+  const [lo, hi] = heat <= 50 ? [stops[0], stops[1]] : [stops[1], stops[2]];
+  const t = (heat - lo[0]) / (hi[0] - lo[0]);
+  return [mix(lo[1], hi[1], t), mix(lo[2], hi[2], t)];
+}
+const cloud = (x, y, s, cls) => `<g class="${cls}" transform="translate(${x} ${y}) scale(${s})"><circle cx="0" cy="0" r="7"/><circle cx="9" cy="-4" r="9"/><circle cx="19" cy="0" r="7"/><rect x="0" y="0" width="19" height="7"/></g>`;
+
+function forecast(st) {
+  const parts = [st.heat >= 67 ? "hot" : st.heat >= 34 ? "mild" : "cool", st.sunshine >= 60 ? "sunny" : st.sunshine >= 35 ? "cloudy" : "gloomy"];
+  if (st.fight >= 75) parts.push("thunder");
+  if (st.swings >= 75) parts.push("gusty");
+  if (st.hedging >= 80) parts.push("foggy");
+  return "Debate forecast: " + parts.join(", ");
+}
+
+let artSeq = 0;
+function cardArt(card) {
+  const st = card.stats;
+  const id = "sky" + (artSeq++);
+  const [top, bottom] = skyColors(st.heat);
+  let s = `<svg viewBox="0 0 200 110" class="scene" aria-hidden="true" preserveAspectRatio="xMidYMid slice">`;
+  s += `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs>`;
+  s += `<rect width="200" height="110" fill="url(#${id})"/>`;
+  if (st.sunshine >= 35) {
+    s += `<g class="sun"><circle cx="158" cy="26" r="10"/>`;
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; s += `<line x1="${(158 + 13 * Math.cos(a)).toFixed(1)}" y1="${(26 + 13 * Math.sin(a)).toFixed(1)}" x2="${(158 + 18 * Math.cos(a)).toFixed(1)}" y2="${(26 + 18 * Math.sin(a)).toFixed(1)}"/>`; }
+    s += `</g>`;
+    if (st.sunshine < 60) s += cloud(150, 32, 1.1, "cloud");
+  } else {
+    s += cloud(118, 22, 1.3, "cloud dark") + cloud(150, 30, 1.1, "cloud dark");
+    for (let i = 0; i < 9; i++) s += `<line class="rain" x1="${122 + i * 6}" y1="${44 + (i % 3) * 4}" x2="${118 + i * 6}" y2="${52 + (i % 3) * 4}"/>`;
+  }
+  let fx = "";
+  if (st.fight >= 75) fx += cloud(58, 14, 1, "cloud dark") + `<polygon class="bolt" points="74,22 66,36 72,36 66,50 80,32 74,32 80,22"/>`;
+  if (st.swings >= 75) fx += `<g class="wind"><path d="M96 16q9-5 18 0t18 0"/><path d="M92 26q9-5 18 0t16 0"/><path d="M100 36q8-4 16 0"/></g>`;
+  s += `<g class="bldg">${BUILDINGS[card.chamber]()}</g><rect y="100" width="200" height="10" class="ground"/>` + fx;
+  if (st.hedging >= 80) s += `<rect y="70" width="200" height="9" class="fog"/><rect y="84" width="200" height="7" class="fog"/>`;
+  s += `<g transform="translate(6 6)"><circle cx="15" cy="15" r="15" class="badge"/><g transform="translate(3 3)" class="icon">${TOPIC_ICONS[card.topic] || ""}</g></g>`;
+  return s + `</svg>`;
+}
+const isRecord = card => STATS.some(s => s.kind !== "trap" && card.stats[s.key] >= 98);
+
+/* ---------- card rendering ---------- */
+function renderCard(card, opts = {}) {
+  const ch = CH[card.chamber];
+  const record = isRecord(card);
+  const root = el("article", {
+    class: "card" + (opts.flip ? " flip" : "") + (record ? " foil" : ""),
+    style: `--chamber: var(--c-${card.chamber})`,
+    "aria-label": `${ch.name}, ${card.topic}${record ? ", record card" : ""}`,
+  });
+  const flag = el("span", { class: "flag", title: ch.country });
+  flag.innerHTML = FLAGS[ch.country];
+  const art = el("div", { class: "art" });
+  art.innerHTML = cardArt(card);
+  if (record) art.append(el("span", { class: "ribbon" }, "Record"));
+  root.append(
+    el("header", { class: "tt-head" },
+      el("span", { class: "code" }, cardCode(card)),
+      el("div", { class: "titles" }, el("h3", {}, card.topic), el("div", { class: "cham" }, `${ch.name} · ${ch.country}`)),
+      flag),
+    art,
+    el("div", { class: "forecast" }, forecast(card.stats)),
+  );
+  const list = el("ul", { class: "stats" });
+  for (const s of STATS) {
+    const v = card.stats[s.key];
+    const picked = opts.picked === s.key;
+    const cls = ["stat", s.kind === "trap" ? "trap" : "", picked ? "picked" : "", picked && opts.result ? opts.result : ""].filter(Boolean).join(" ");
+    const inner = [
+      el("span", { class: "name" }, s.label, s.kind === "trap" ? el("span", { class: "trap-tag" }, "TRAP") : null),
+      el("span", { class: "bar", "aria-hidden": "true" }, el("i", { style: `width:${v}%` })),
+      el("span", { class: "val" }, v),
+    ];
+    const row = opts.pickable
+      ? el("button", { class: cls, title: s.blurb, onclick: () => resolve(s.key), "aria-label": `Play ${s.label}, ${v} out of 100` }, inner)
+      : el("div", { class: cls, title: s.blurb }, inner);
+    list.append(el("li", {}, row));
+  }
+  root.append(list, el("footer", { class: "foot" }, el("span", {}, `${fmt(card.n)} speeches`), el("span", {}, `${card.years[0]}–${card.years[1]}`)));
+  return root;
+}
+function cardBack(label) {
+  const back = el("div", { class: "card back", "aria-label": "Face-down card" });
+  const logo = $("#hemi").cloneNode(true);
+  logo.removeAttribute("id");
+  logo.setAttribute("aria-hidden", "true");
+  back.append(el("div", { class: "back-inner" }, logo, el("div", { class: "back-title" }, "Chamber Clash"), el("span", { class: "back-label" }, label)));
+  return back;
+}
+
+/* ---------- play view ---------- */
+function renderPlay() {
+  const view = $("#view-play");
+  view.replaceChildren();
+  if (!G) return renderStart(view);
+  if (G.phase === "over") return renderEnd(view);
+
+  const opp = LEVELS[G.level].label;
+  const roundsLabel = G.maxRounds === Infinity ? `Round ${G.round}` : `Round ${G.round} of ${G.maxRounds}`;
+  let prompt = "";
+  if (G.phase === "pick") prompt = "Your call: pick the stat you think wins.";
+  if (G.phase === "cpu-pick") prompt = `${opp} won the last round and calls ${STAT[G.cpuChoice].label}.`;
+  if (G.phase === "reveal") prompt = G.last.outcome === "win" ? "Round won" : G.last.outcome === "lose" ? "Round lost" : "Tie: both cards go to the Speaker's box";
+
+  view.append(el("div", { class: "hud" },
+    el("div", { class: "prompt", "aria-live": "polite" }, prompt),
+    el("div", { class: "counts" },
+      el("span", {}, roundsLabel),
+      el("span", {}, "You ", el("b", {}, G.you.length)),
+      el("span", {}, "Opponent ", el("b", {}, G.cpu.length)),
+      G.pot.length ? el("span", {}, "Speaker's box ", el("b", {}, G.pot.length)) : null,
+      el("span", {}, "Score ", el("b", {}, fmt(G.score))),
+      voiceToggle(),
+    ),
+  ));
+
+  const reveal = G.phase === "reveal";
+  const mine = reveal ? G.last.a : G.you[0];
+  const theirs = reveal ? G.last.b : G.cpu[0];
+  const resA = reveal ? (G.last.outcome === "win" ? "won" : G.last.outcome === "lose" ? "lost" : "") : "";
+  const resB = reveal ? (G.last.outcome === "lose" ? "won" : G.last.outcome === "win" ? "lost" : "") : "";
+  const picked = reveal ? G.last.statKey : G.phase === "cpu-pick" ? G.cpuChoice : null;
+  view.append(el("div", { class: "board" },
+    el("div", {}, el("p", { class: "side-label" }, "Your card"),
+      renderCard(mine, { pickable: G.phase === "pick", picked, result: resA })),
+    el("div", {}, el("p", { class: "side-label" }, `Opponent · ${opp}`),
+      reveal ? renderCard(theirs, { picked: G.last.statKey, result: resB, flip: true }) : cardBack(G.phase === "cpu-pick" ? `${opp} calls ${STAT[G.cpuChoice].label}` : "Face down")),
+  ));
+
+  if (reveal) view.append(renderVerdict());
+  else if (G.phase === "cpu-pick") {
+    view.append(el("div", { class: "verdict" },
+      el("p", { class: "why" }, `Classic rules: whoever wins a round calls the next stat. ${opp} picked ${STAT[G.cpuChoice].label}, highlighted on your card. Win a round to take the call back.`),
+      el("div", { class: "actions" },
+        el("button", { class: "btn primary", id: "reveal-btn", onclick: () => resolve(G.cpuChoice) }, "Reveal the cards"),
+        el("button", { class: "btn", onclick: () => { G = null; renderPlay(); } }, "Quit")),
+    ));
+    setTimeout(() => $("#reveal-btn")?.focus({ preventScroll: true }), 0);
+  } else view.append(el("div", { class: "howto" }, el("p", { style: "margin:0 0 8px" }, "Higher number wins both cards. Numbers are percentiles across all 50 cards (0 = lowest, 100 = highest). The picture is the debate's weather, drawn from its stats. Hover a stat to see what it measures."),
+    el("button", { class: "btn", onclick: () => { G = null; renderPlay(); } }, "Quit game")));
+}
+
+function trapExplanation(card) {
+  if (FRENCH.has(card.chamber))
+    return "Shouting only counts exclamation marks. French transcripts add '!' by convention, so the Sénat 'shouts' the most while being the coolest chamber on every single topic. You just won on protocol, not passion.";
+  return "Shouting only counts exclamation marks, which mostly reflect each parliament's transcription style. It is the one stat on the card that says nothing about emotion.";
+}
+
+function renderVerdict() {
+  const { a, b, statKey, outcome, chooser } = G.last;
+  const s = STAT[statKey];
+  const who = chooser === "you" ? "You played" : `${LEVELS[G.level].label} played`;
+  const head = outcome === "win" ? `You win: ${s.label} ${a.stats[statKey]} beats ${b.stats[statKey]}`
+    : outcome === "lose" ? `You lose: ${s.label} ${a.stats[statKey]} against ${b.stats[statKey]}`
+    : `Tie on ${s.label} at ${a.stats[statKey]}`;
+  const winner = outcome === "lose" ? b : a;
+  const box = el("div", { class: "verdict", role: "status" },
+    el("div", { class: "line " + (outcome === "win" ? "win" : outcome === "lose" ? "lose" : "") }, head),
+    el("p", { class: "why" }, `${who} ${s.label}: ${s.blurb}`),
+  );
+  if (s.kind === "trap") box.append(el("p", { class: "trapnote" }, outcome === "lose" && chooser === "cpu" ? "The opponent played the trap stat. " + trapExplanation(winner) : trapExplanation(winner)));
+  const facts = [winner.tell, winner.topic_fact].filter(Boolean);
+  if (outcome !== "tie") box.append(el("p", { class: "why" }, el("b", {}, `${CH[winner.chamber].name} · ${winner.topic}: `), facts.join(" ")));
+  if (a.topic === b.topic) box.append(el("p", { class: "why" }, `Same topic, two parliaments: this is the fairest comparison in the deck.`));
+  const last = G.you.length === 0 || G.cpu.length === 0 || G.round >= G.maxRounds;
+  box.append(el("div", { class: "actions" },
+    el("button", { class: "btn primary", id: "next-btn", onclick: nextRound }, last ? "See result" : "Next round"),
+    el("button", { class: "btn", onclick: () => { G = null; renderPlay(); } }, "Quit"),
+  ));
+  setTimeout(() => $("#next-btn")?.focus({ preventScroll: true }), 0);
+  return box;
+}
+
+function renderStart(view) {
+  const seg = (label, key, options) => el("div", {},
+    el("div", { class: "seg-label" }, label),
+    el("div", { class: "seg", role: "group", "aria-label": label },
+      Object.entries(options).map(([value, text]) => el("button", {
+        "aria-pressed": String(setup[key] === value),
+        onclick: () => { setup[key] = value; storage.set("cc-" + key, value); renderPlay(); },
+      }, text))));
+
+  const solo = el("div", { class: "mode" },
+    el("div", { class: "eyebrow" }, "Solo · no login needed"),
+    el("h2", {}, "Play the computer"),
+    el("p", {}, "Beat the computer card by card. Take every card, or lead after 10 rounds."),
+    seg("Opponent", "level", Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [k, v.label]))),
+    el("p", { style: "font-size:13px" }, `${LEVELS[setup.level].label} ${LEVELS[setup.level].blurb}.`),
+    seg("Length", "length", { quick: "Quick · 10 rounds", full: "Full deck" }),
+    seg("Who calls the stat", "turns", { you: "You, every round", classic: "Round winner (classic)" }),
+    voiceToggle(),
+    el("button", { class: "btn primary go", onclick: () => newGame("solo") }, "Deal the cards"),
+  );
+
+  const aliasInput = el("input", { type: "text", id: "alias", maxlength: "20", placeholder: "Nickname for the board", value: setup.alias, "aria-label": "Nickname for the leaderboard" });
+  aliasInput.addEventListener("input", () => { setup.alias = aliasInput.value.slice(0, 20); storage.set("cc-alias", setup.alias); });
+  const live = el("div", { class: "mode" },
+    el("div", { class: "eyebrow" }, "Live event · shared leaderboard"),
+    el("h2", {}, "Ceremony challenge"),
+    el("p", {}, "Everyone gets the same 10 hands against the Analyst, and you pick the stat every round. You score 100 per win and 25 more per win in a row, but a win with the Shouting trap only scores 50."),
+    aliasInput,
+    el("div", { class: "row", style: "display:flex;gap:10px;flex-wrap:wrap;margin-top:auto" },
+      el("button", { class: "btn primary", onclick: () => newGame("live") }, "Start the challenge"),
+      el("button", { class: "btn", onclick: showJoin }, "Show join QR")),
+  );
+  view.append(el("div", { class: "modes" }, solo, live));
+  view.append(el("div", { class: "lb-grid" }, renderFindings(), leaderboardPanel()));
+}
+
+function renderFindings() {
+  const box = el("div", { class: "board-lb" }, el("h3", {}, "What the deck says"));
+  const ex = DECK.analysis.find(r => r.feature === "exclamation_density");
+  const ar = DECK.analysis.find(r => r.feature === "arousal");
+  box.append(el("ol", {},
+    el("li", {}, el("span", { class: "rank" }, "1"), el("span", {}, `Exclamation marks vary ${Math.round(ex.max_min_ratio)}× between chambers. Model arousal varies ${Math.round((ar.max_min_ratio - 1) * 100)}%.`), el("span", {})),
+    el("li", {}, el("span", { class: "rank" }, "2"), el("span", {}, "The Sénat has the coolest debate on every topic, yet tops Shouting."), el("span", {})),
+    el("li", {}, el("span", { class: "rank" }, "3"), el("span", {}, "Immigration is the gloomiest topic in all five chambers, and Health is the hottest in four."), el("span", {})),
+  ));
+  return box;
+}
+
+/* ---------- end of game ---------- */
+function renderEnd(view) {
+  const youCards = G.you.length, cpuCards = G.cpu.length;
+  const won = youCards > cpuCards;
+  const title = youCards === 0 ? "The opponent took the whole deck" : cpuCards === 0 ? "You took the whole deck" : won ? "You lead the chamber" : youCards === cpuCards ? "A hung parliament" : "Outvoted";
+  let lesson = "The strongest hands come from Heat and Fight in the US Congress and the Commons, and from Hedging in the Commons. These are emotion signals that survive a fair, same-topic comparison.";
+  if (G.trapWins > 0) lesson = `You won ${G.trapWins} round${G.trapWins > 1 ? "s" : ""} with Shouting. That stat measures how French transcribers write '!', not how anyone feels. Across chambers, exclamation marks vary ${Math.round(DECK.analysis.find(r => r.feature === "exclamation_density").max_min_ratio)}× while arousal varies about 3%.`;
+  else if (G.cpuTrapWins > 0) lesson = "The Protocol Hunter beat you with Shouting. Exclamation marks are a French transcription habit, so a raw '!' count makes the calm Sénat look like the angriest parliament.";
+
+  view.append(el("div", { class: "end" },
+    el("div", { class: "eyebrow" }, G.live ? `Ceremony challenge · code ${setup.code}` : `Solo · ${LEVELS[G.level].label}`),
+    el("h2", {}, title),
+    el("div", { class: "bigscore" }, fmt(G.score), el("span", { style: "font-size:16px;color:var(--muted);margin-left:8px" }, "points")),
+    el("p", {}, `${G.wins} won · ${G.losses} lost · ${G.ties} tied · cards ${youCards}–${cpuCards}`),
+    el("p", { class: "lesson" }, lesson),
+    el("div", { id: "post-status", class: "note", style: "color:var(--muted)" }),
+    el("div", { class: "actions", style: "display:flex;gap:10px;flex-wrap:wrap" },
+      el("button", { class: "btn primary", onclick: () => newGame(G.mode) }, "Play again"),
+      el("button", { class: "btn", onclick: () => { G = null; renderPlay(); } }, "Change mode"),
+      el("button", { class: "btn", onclick: () => showView("explore") }, "Explore the deck"),
+      G.live ? el("button", { class: "btn", onclick: showJoin }, "Show join QR") : null,
+    ),
+  ));
+  if (G.live) view.append(el("div", { style: "margin-top:16px" }, leaderboardPanel()));
+}
+
+/* ---------- live leaderboard (db capability; game works without it) ---------- */
+const LB = { db: null, user: null, uid: null, docs: [], names: {}, state: "loading", unsub: null };
+const lbPanels = new Set();
+
+function leaderboardPanel() {
+  const panel = el("div", { class: "board-lb", "aria-live": "polite" });
+  lbPanels.add(panel);
+  paintBoard(panel);
+  return panel;
+}
+function paintAllBoards() { for (const p of lbPanels) { if (!p.isConnected) { lbPanels.delete(p); continue; } paintBoard(p); } }
+function paintBoard(panel) {
+  panel.replaceChildren(el("h3", {}, "Ceremony leaderboard"));
+  if (LB.state === "absent") { panel.append(el("p", { class: "note" }, "The live board appears when this page is opened on claude.ai. Solo play works everywhere.")); return; }
+  if (LB.state === "loading") { panel.append(el("p", { class: "note" }, "Connecting to the board…")); return; }
+  if (LB.state === "stale") panel.append(el("p", { class: "note" }, "The board can't be reached right now. Scores will appear when it reconnects."));
+  if (!LB.docs.length) { panel.append(el("p", { class: "note" }, "No scores yet. Finish a ceremony challenge to open the board.")); return; }
+  const list = el("ol", {});
+  LB.docs.forEach((d, i) => {
+    const data = d.data() || {};
+    const name = (typeof data.alias === "string" && data.alias.trim()) || LB.names[d.id] || "Player";
+    list.append(el("li", { class: d.id === LB.uid ? "me" : "" },
+      el("span", { class: "rank" }, i + 1),
+      el("span", {}, name, d.id === LB.uid ? " (you)" : ""),
+      el("span", { class: "pts" }, fmt(Number(data.score) || 0))));
+  });
+  panel.append(list);
+}
+
+(async function connectBoard() {
+  const use = window.claude && typeof window.claude.use === "function" ? window.claude.use.bind(window.claude) : null;
+  if (!use) { LB.state = "absent"; paintAllBoards(); return; }
+  try {
+    const [db, user] = await Promise.all([use("db"), use("user")]);
+    if (!db) { LB.state = "absent"; paintAllBoards(); return; }
+    LB.db = db; LB.user = user;
+    LB.uid = user ? await user.id() : null;
+    const timer = setTimeout(() => { if (LB.state === "loading") { LB.state = "stale"; paintAllBoards(); } }, 10000);
+    LB.unsub = db.collection("scores").orderBy("score", "desc").limit(10).onSnapshot(async snap => {
+      if (!snap.metadata.fromCache) clearTimeout(timer);
+      LB.docs = snap.docs.filter(d => d.exists);
+      LB.state = "ready";
+      paintAllBoards();
+      const missing = LB.docs.map(d => d.id).filter(id => !(id in LB.names));
+      if (user && missing.length) {
+        try { const ps = await user.profiles(missing); for (const id of missing) LB.names[id] = (ps[id] && ps[id].name) || ""; paintAllBoards(); } catch {}
+      }
+    }, () => { clearTimeout(timer); LB.state = "stale"; paintAllBoards(); });
+  } catch { LB.state = "absent"; paintAllBoards(); }
+})();
+
+async function onGameOver() {
+  const best = Number(storage.get("cc-best-" + G.mode) || 0);
+  if (G.score > best) storage.set("cc-best-" + G.mode, String(G.score));
+  if (!G.live) return;
+  const status = $("#post-status");
+  const say = t => { if (status) status.textContent = t; };
+  if (!LB.db || !LB.uid) { say("Score kept on this device. Open the page on claude.ai to post it to the live board."); return; }
+  try {
+    const ref = LB.db.collection("scores").doc(LB.uid);
+    const prev = await ref.get();
+    const prevScore = prev.exists ? Number((prev.data() || {}).score) || 0 : -1;
+    if (G.score <= prevScore) { say(`Your best on the board stays ${fmt(prevScore)}.`); return; }
+    await ref.set({ score: G.score, wins: G.wins, trapWins: G.trapWins, alias: setup.alias.trim().slice(0, 20), code: setup.code, at: new Date().toISOString() });
+    say("Posted to the live board.");
+  } catch (e) {
+    say(e && e.code === "invalid_argument" ? "This view can read the board but not post to it. Ask the host for contributor access." : "Couldn't post the score right now. Your result is kept on this device.");
+  }
+}
+
+/* ---------- explore view ---------- */
+let exploreStat = "heat";
+const RAMP = ["#1b2a42", "#21406a", "#2b5d9c", "#3a7bcc", "#519ced", "#84b9f3", "#b6d5f8"];
+function rampColor(v) { return RAMP[Math.min(RAMP.length - 1, Math.floor((v / 100) * RAMP.length))]; }
+const tip = $("#tip");
+function showTip(evt, text) { tip.textContent = text; tip.hidden = false; const x = Math.min(innerWidth - 270, evt.clientX + 14); tip.style.left = x + "px"; tip.style.top = evt.clientY + 14 + "px"; }
+function hideTip() { tip.hidden = true; }
+
+function renderExplore() {
+  const view = $("#view-explore");
+  view.replaceChildren();
+  const order = ["assemblee", "senat", "uk_commons", "us_congress", "it_camera"];
+  const topics = DECK.topics;
+  const byId = Object.fromEntries(CARDS.map(c => [c.chamber + "|" + c.topic, c]));
+
+  const c = DECK.corpus;
+  view.append(el("div", { class: "findings" },
+    el("div", { class: "finding" }, el("div", { class: "n" }, fmt(c.speeches)), el("p", {}, `speeches scored, ${fmt(c.tagged)} matched to one of 10 topics with the organizers' FR/EN/IT dictionary`)),
+    el("div", { class: "finding" }, el("div", { class: "n" }, `${Math.round(DECK.analysis.find(r => r.feature === "exclamation_density").max_min_ratio)}×`), el("p", {}, "gap in exclamation marks between chambers: a transcription convention")),
+    el("div", { class: "finding" }, el("div", { class: "n" }, "~3%"), el("p", {}, "gap in model arousal between chambers once you look past punctuation")),
+  ));
+
+  const chips = el("div", { class: "chips seg", role: "group", "aria-label": "Stat shown" },
+    STATS.map(s => el("button", { "aria-pressed": String(exploreStat === s.key), onclick: () => { exploreStat = s.key; renderExplore(); } }, s.label)));
+  const table = el("table", { class: "heat" });
+  table.append(el("thead", {}, el("tr", {}, el("th", {}, ""), topics.map(t => el("th", { scope: "col" }, t)))));
+  const tbody = el("tbody");
+  for (const ch of order) {
+    const tr = el("tr", {}, el("th", { class: "row", scope: "row", style: `--chamber: var(--c-${ch})` }, el("span", { class: "dot" }), CH[ch].name));
+    for (const t of topics) {
+      const card = byId[ch + "|" + t];
+      if (!card) { tr.append(el("td", {}, "–")); continue; }
+      const v = card.stats[exploreStat];
+      const td = el("td", { style: `background:${rampColor(v)};color:${v >= 72 ? "#0e1522" : "#e8ecf2"}`, tabindex: "0",
+        "aria-label": `${CH[ch].name}, ${t}: ${STAT[exploreStat].label} ${v} of 100` }, v);
+      const text = `${CH[ch].name} · ${t}\n${STAT[exploreStat].label} ${v}/100 · ${fmt(card.n)} speeches · ${card.years[0]}–${card.years[1]}\n${card.tell}`;
+      td.addEventListener("mousemove", e => showTip(e, text));
+      td.addEventListener("mouseleave", hideTip);
+      td.addEventListener("focus", () => { const r = td.getBoundingClientRect(); showTip({ clientX: r.left, clientY: r.bottom }, text); });
+      td.addEventListener("blur", hideTip);
+      tr.append(td);
+    }
+    tbody.append(tr);
+  }
+  table.append(tbody);
+  view.append(el("div", { class: "panel" },
+    el("h2", {}, "The deck at a glance"),
+    el("p", { class: "sub" }, STAT[exploreStat].blurb + " Each cell is a percentile across all 50 cards."),
+    chips,
+    el("div", { class: "scroll" }, table),
+    el("div", { class: "legend" }, el("span", {}, "0"), el("span", { class: "ramp" }), el("span", {}, "100"), el("span", {}, "Hover a cell for details")),
+  ));
+
+  const rows = DECK.analysis.slice().sort((x, y) => y.eta2 - x.eta2);
+  const maxEta = Math.max(...rows.map(r => r.eta2));
+  const bars = el("div", { class: "bars" },
+    el("div", { class: "barrow head" }, el("span", {}, "Feature"), el("span", {}, "Variance explained by the chamber"), el("span", { class: "num" }, "η²"), el("span", { class: "num ratio" }, "max/min")));
+  for (const r of rows) {
+    bars.append(el("div", { class: "barrow" },
+      el("span", {}, r.label),
+      el("span", { class: "track" }, el("i", { class: "k-" + r.kind, style: `width:${(r.eta2 / maxEta) * 100}%` })),
+      el("span", { class: "num" }, (r.eta2 * 100).toFixed(1) + "%"),
+      el("span", { class: "num ratio" }, r.max_min_ratio ? r.max_min_ratio + "×" : "–")));
+  }
+  view.append(el("div", { class: "panel" },
+    el("h2", {}, "Is it the people or the protocol?"),
+    el("p", { class: "sub" }, "How much of each feature's variation is explained just by knowing which chamber a speech comes from. Address rules and punctuation conventions separate the chambers far more than any emotion measure does."),
+    bars,
+    el("div", { class: "legend" }, el("span", {}, el("span", { class: "sw k-protocol" }), "Protocol or transcription"), el("span", {}, el("span", { class: "sw k-emotion" }), "Emotion")),
+  ));
+
+  const m = DECK.raw_vs_matched.arousal;
+  const rank = obj => Object.entries(obj).sort((x, y) => y[1] - x[1]).map(([k]) => k);
+  const rr = rank(m.raw), mr = rank(m.matched);
+  const t2 = el("table", { class: "heat", style: "min-width:520px" },
+    el("thead", {}, el("tr", {}, el("th", {}, "Rank"), el("th", {}, "All speeches"), el("th", {}, "Same 10-topic basket"))),
+    el("tbody", {}, rr.map((k, i) => el("tr", {},
+      el("th", { class: "row" }, "#" + (i + 1)),
+      el("th", { class: "row", style: `--chamber: var(--c-${k})` }, el("span", { class: "dot" }), `${CH[k].name} (${m.raw[k].toFixed(3)})`),
+      el("th", { class: "row", style: `--chamber: var(--c-${mr[i]})` }, el("span", { class: "dot" }), `${CH[mr[i]].name} (${m.matched[mr[i]].toFixed(3)})`)))));
+  view.append(el("div", { class: "panel" },
+    el("h2", {}, "Hottest chamber, before and after matching topics"),
+    el("p", { class: "sub" }, "Mean arousal over all speeches of 30+ words, then over the same topic basket (each topic weighted equally). The ranking changes because the chambers spend their time on different subjects."),
+    el("div", { class: "scroll" }, t2)));
+}
+
+/* ---------- about view ---------- */
+(function renderAbout() {
+  const c = DECK.corpus;
+  const v = $("#view-about");
+  const p = (...k) => el("p", {}, ...k);
+  v.append(el("div", { class: "prose" },
+    el("h2", {}, "The question"),
+    p("When we say one parliament is more emotional than another, are we measuring the people or the protocol? Chambers differ in address rules (UK MPs must speak through the Speaker, so 'you' is rare), in transcription style (French reports write '!' and applause notes), and in what they debate. Chamber Clash compares chambers on the same topic, using measures built to survive these differences."),
+    el("h2", {}, "The data"),
+    p(`${fmt(c.speeches)} speeches from five chambers: the Assemblée nationale, the Sénat, the House of Commons, the US Congress and the Italian Camera dei Deputati. We use the companion features shipped with the dataset: NRC-VAD lexicon statistics, contextual emotion features (negation and intensifier scope, emotional runs, adjacent swings) and lexical densities (pronouns, hedging, confrontation, cooperation). The organizers computed these on an English translation of every speech, so all five chambers share one scale.`),
+    el("h2", {}, "How a card is built"),
+    el("ul", {},
+      el("li", {}, el("b", {}, "Topic. "), "Each speech is matched against the organizers' 10-theme dictionary in its own language (French, English or Italian). Procedural words like 'majority' or 'order of the day' are ignored, and a speech needs a score of at least 2 to get a topic."),
+      el("li", {}, el("b", {}, "Heat and Sunshine. "), "Arousal and valence from our own models, trained on EmoBank human ratings using only the translation-side companion features. The same yardstick is applied to every chamber. No pretrained language model is used."),
+      el("li", {}, el("b", {}, "Other stats. "), "Means of companion features per chamber × topic, turned into percentiles across the 50 cards. Composite stats average the percentiles of their parts."),
+      el("li", {}, el("b", {}, "The trap. "), "Shouting (exclamation density) stays in the deck on purpose. It is the most chamber-specific feature, and it says almost nothing about emotion."),
+    ),
+    el("h2", {}, "Limits"),
+    el("ul", {},
+      el("li", {}, "Lexicon features of the French and Italian chambers come from machine translation, which can flatten or shift emotion."),
+      el("li", {}, "Dictionary topic tagging is precise but incomplete: only speeches that clearly name a theme are used."),
+      el("li", {}, "EmoBank is written English prose, not parliamentary speech, so absolute levels are approximate. Comparisons are more reliable than levels."),
+      el("li", {}, "Cards describe chambers and topics, never individuals. The page contains no speech text."),
+    ),
+  ));
+})();
+
+/* ---------- pitch mode: #pitch deals a fixed opening for the video ---------- */
+const PITCH_OPENING = { you: ["us_congress|Immigration", "senat|Pensions & welfare"], cpu: ["senat|Immigration", "uk_commons|Pensions & welfare"] };
+function startPitch() {
+  setup.turns = "you";
+  setup.length = "quick";
+  newGame("solo");
+  G.level = "analyst";
+  const byId = id => CARDS.find(c => c.id === id);
+  const scripted = new Set([...PITCH_OPENING.you, ...PITCH_OPENING.cpu]);
+  const rest = [...G.you, ...G.cpu].filter(c => !scripted.has(c.id));
+  G.you = PITCH_OPENING.you.map(byId);
+  G.cpu = PITCH_OPENING.cpu.map(byId);
+  rest.forEach((c, i) => G[i % 2 ? "cpu" : "you"].push(c));
+  showView("play");
+  renderPlay();
+}
+function route() { if (location.hash === "#pitch") startPitch(); }
+addEventListener("hashchange", route);
+
+renderPlay();
+route();
+</script>
