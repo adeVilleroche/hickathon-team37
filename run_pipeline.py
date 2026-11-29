@@ -1,7 +1,7 @@
 """Build the v8 submission (valence 0.57 / arousal 0.51 on the leaderboard).
 
 Examples:
-    uv run python run_pipeline.py --n-rows 10000      # demo on a 10k-row stratified sample
+    uv run python run_pipeline.py --n-rows 10000      # demo on the first 2,500 rows of each source
     uv run python run_pipeline.py --workers 8         # full data -> outputs/full/submission/submission.csv
 
 Stage outputs are cached; ``--force STAGE ...`` reruns stages (and everything downstream).
@@ -20,7 +20,7 @@ from hickathon_team37.pipeline import STAGE_NAMES, run_pipeline
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--n-rows", type=int, default=None, help="run on a stratified sample of this many rows per split")
+    parser.add_argument("--n-rows", type=int, default=None, help="run on this many rows per split: the first n/4 of each source")
     parser.add_argument("--workers", type=int, default=8, help="CPU workers (use 1 for bit-reproducible Word2Vec)")
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--output-dir", type=Path, default=Path("outputs"), help="parent of the run directory")

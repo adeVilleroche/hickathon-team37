@@ -40,10 +40,24 @@ curl -L https://raw.githubusercontent.com/JULIELab/EmoBank/master/corpus/emobank
 ## Run
 
 ```sh
-uv run python run_pipeline.py --n-rows 10000   # demo: 10,000-row stratified sample (about 2 minutes)
+uv run python run_pipeline.py --n-rows 10000   # demo: first 2,500 rows of each source (10,000), about 2 minutes
 uv run python run_pipeline.py --workers 8      # full data (about 40 minutes on 16 CPU cores)
 uv run python -m unittest discover tests       # unit tests
 ```
+
+### Inference from the checkpoint (no training)
+
+```sh
+uv run python predict.py                               # df = pd.read_csv('data/x_test_final.csv', nrows=10000)
+uv run python predict.py --csv data/x_train_final.csv  # same on the train file
+```
+
+`predict.py` loads the models that the full run saved in `outputs/full` (Word2Vec,
+alignment, EmoBank Ridge models, portable models, blend weights) and scores the
+first 10,000 rows in about 10 seconds. The output is `outputs/inference/predictions.csv`.
+Both axes use the blend, which is exactly the submitted arousal. The ParlaSent valence
+stack and the French TF-IDF bridge were not saved, so valence is the blend's (v6) and
+French rows go without the TF-IDF component. See `src/hickathon_team37/inference.py`.
 
 `notebooks/demo.ipynb` runs the same 10,000-row demo one stage per cell, with an
 explanation and the key numbers of each stage.
@@ -51,8 +65,8 @@ explanation and the key numbers of each stage.
 - **Outputs.** A run writes into `outputs/full/<stage>/`, or
   `outputs/sample_<n>/<stage>/` for a sample run, so a demo never overwrites a
   full run. The submission is `<run>/submission/submission.csv`.
-- **Sampling.** `--n-rows N` takes `N/4` rows per source from each split,
-  seeded, in file order. The CSVs are sorted by source, so the first `N` rows
+- **Sampling.** `--n-rows N` takes the first `N/4` rows of each source from
+  each split, in file order. The CSVs are sorted by source, so the first `N` rows
   would all be French.
 - **Caching.** A stage is skipped when its `.stage.json` marker matches the
   configuration and no upstream stage reran. `--force STAGE ...` reruns stages
@@ -93,7 +107,7 @@ tests/                           unit tests
 
 | Stage | Reads from | Main output |
 |---|---|---|
-| `sample` | (sample runs only) | stratified `x_train_final.csv`, `x_test_final.csv`, `y_test_zero.csv` |
+| `sample` | (sample runs only) | first rows of each source of `x_train_final.csv`, `x_test_final.csv`, `y_test_zero.csv` |
 | `embeddings` | sample | `w2v_{fr,en}.model`, `procrustes.npz`, speech vectors |
 | `emobank_proxy` | embeddings | EmoBank models, `calibration.json`, `{train,test}_pred.csv` |
 | `tfidf_bridge` | emobank_proxy | `test_pred.csv`: French TF-IDF via the translation |

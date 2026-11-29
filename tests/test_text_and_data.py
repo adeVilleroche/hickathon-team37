@@ -1,11 +1,11 @@
-"""Text utilities, sentence aggregation and the stratified sample."""
+"""Text utilities, sentence aggregation and the demo sample."""
 
 import unittest
 
 import numpy as np
 import pandas as pd
 
-from hickathon_team37.data import sample_positions
+from hickathon_team37.data import first_positions
 from hickathon_team37.metrics import standardise
 from hickathon_team37.text import embedding_tokens, explode_sentences, sentence_chunks, translate_tokens, weighted_by_row
 
@@ -45,13 +45,10 @@ class TextTests(unittest.TestCase):
 
 
 class SampleTests(unittest.TestCase):
-    def test_sample_is_stratified_ordered_and_seeded(self) -> None:
+    def test_sample_takes_first_rows_of_each_source_in_order(self) -> None:
         sources = pd.Series(["assemblee"] * 100 + ["senat"] * 100 + ["uk_commons"] * 100 + ["us_congress"] * 100)
-        positions = sample_positions(sources, 40, seed=42)
-        self.assertEqual(sources.iloc[positions].value_counts().tolist(), [10, 10, 10, 10])
-        self.assertEqual(positions, sorted(positions))
-        self.assertEqual(positions, sample_positions(sources, 40, seed=42))
-        self.assertNotEqual(positions, sample_positions(sources, 40, seed=7))
+        positions = first_positions(sources, 40)
+        self.assertEqual(positions, list(range(10)) + list(range(100, 110)) + list(range(200, 210)) + list(range(300, 310)))
 
 
 class StandardiseTests(unittest.TestCase):
