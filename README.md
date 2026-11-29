@@ -160,6 +160,24 @@ stronger EmoBank teacher, scored per sentence:
   density is 10× EmoBank's in French transcripts and zero in US Congress
   text.
 
+**v8 (`--parlasent-v8`, `parlasent_valence`)** changes valence only;
+arousal stays v6's.
+- **Labels:** ParlaSent (Mochtak, Rupnik & Ljubešić 2023,
+  [classla/ParlaSent](https://huggingface.co/datasets/classla/ParlaSent),
+  CC-BY-SA-4.0) gives UK Parliament sentences 6-level human sentiment
+  labels, mapped to a 0–5 ordinal scale. Download `ParlaSent_EN.jsonl` and
+  `ParlaSent_EN_test.jsonl` into `data/parlasent/`.
+- **Stack:** valence is a non-negative stack of the v3 recipe, the v7
+  teacher and a TF-IDF Ridge trained on ParlaSent sentences. Its weights are
+  fitted on the ParlaSent labels.
+- **French:** the in-domain TF-IDF reaches French through a bridge from the
+  translation-side organizer features.
+- **Held-out check:** fitted on the training pool and scored on the 2,600
+  randomly sampled test sentences, r = 0.586. The v3 recipe alone gets 0.540,
+  the v7 teacher 0.549, and v6's valence 0.539.
+- **Agreement with the leaderboard:** ParlaSent ranks the versions the same
+  way the leaderboard did (v3 > v4, v6 ≈ v3).
+
 **Where every number comes from.** No weight or scale in the pipeline is
 derived from leaderboard scores:
 - the output mean/std come from EmoBank dev labels, the calibration fixed

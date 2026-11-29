@@ -20,6 +20,9 @@ With --teacher-v7 (Bet 1):
 12. teacher_v7       stacked EmoBank teacher (word+char TF-IDF, SIF, portable+punctuation)
                      applied per sentence (outputs/targets_v7)
 13. final_v7         the v5 combination built on the teacher (outputs/final_v7/submission.csv)
+With --parlasent-v8 (needs --chunked and --teacher-v7 outputs, and data/parlasent):
+14. parlasent_v8     valence stack (v3 recipe, v7 teacher, in-domain TF-IDF) weighted on ParlaSent labels
+15. final_v8         v8 valence + v6 arousal (outputs/final_v8/submission.csv)
 
 Each stage writes ``.stage.json`` with the exact command it ran. A stage is
 re-run when its command changes, when an upstream stage re-ran, or when named
@@ -37,6 +40,7 @@ from pathlib import Path
 STAGES = (
     "embeddings", "emobank_proxy", "tfidf_bridge", "emobank_portable", "blend", "compare",
     "sentence_lexicon", "final", "chunk_scores", "blend_v6", "final_v6", "teacher_v7", "final_v7",
+    "parlasent_v8", "final_v8",
 )
 
 
@@ -81,6 +85,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--teacher-v7", action="store_true", help="also build v7 (stronger stacked EmoBank teacher)")
     parser.add_argument("--targets-v7-dir", type=Path, default=Path("outputs/targets_v7"))
     parser.add_argument("--final-v7-dir", type=Path, default=Path("outputs/final_v7"))
+    parser.add_argument("--parlasent-v8", action="store_true", help="also build v8 (ParlaSent-weighted valence)")
+    parser.add_argument("--parlasent-dir", type=Path, default=Path("data/parlasent"))
+    parser.add_argument("--targets-v8-dir", type=Path, default=Path("outputs/targets_v8"))
+    parser.add_argument("--final-v8-dir", type=Path, default=Path("outputs/final_v8"))
     parser.add_argument("--force", nargs="*", choices=STAGES, default=[])
     return parser.parse_args()
 
@@ -283,6 +291,36 @@ def main() -> None:
             ran_teacher or ran_lexicon or "final_v7" in forced,
         )
         print(f"submission (v7): {args.final_v7_dir / 'submission.csv'}", flush=True)
+
+    if args.parlasent_v8:
+        ran_v8 = run_stage(
+            "parlasent_v8",
+            [
+                python, "-m", "hickathon_team37.parlasent_valence",
+                "--data-dir", str(args.data_dir),
+                "--lexicon-dir", str(args.lexicon_dir),
+                "--parlasent-dir", str(args.parlasent_dir),
+                "--emobank-path", str(args.emobank_path),
+                "--embeddings-dir", str(args.embeddings_dir),
+                "--emobank-dir", str(args.emobank_dir),
+                "--portable-dir", str(args.portable_dir),
+                "--blend-dir", str(args.targets_v6_dir),
+                "--teacher-dir", str(args.targets_v7_dir),
+                "--chunk-dir", str(args.chunk_dir),
+                "--bridge-dir", str(args.bridge_dir),
+                "--v3-lexicon", str(lexicon_file),
+                "--output-dir", str(args.targets_v8_dir),
+            ],
+            args.targets_v8_dir,
+            ran_upstream or "parlasent_v8" in forced,
+        )
+        run_stage(
+            "final_v8",
+            [*final_command(args.targets_v6_dir, args.final_v8_dir), "--valence-from", str(args.targets_v8_dir / "test_targets.csv")],
+            args.final_v8_dir,
+            ran_v8 or "final_v8" in forced,
+        )
+        print(f"submission (v8): {args.final_v8_dir / 'submission.csv'}", flush=True)
 
 
 if __name__ == "__main__":
