@@ -41,7 +41,7 @@ curl -L https://raw.githubusercontent.com/JULIELab/EmoBank/master/corpus/emobank
 
 ```sh
 uv run python run_pipeline.py --n-rows 10000   # demo: 10,000-row stratified sample (about 2 minutes)
-uv run python run_pipeline.py --workers 8      # full data (about 1 hour on 16 CPU cores)
+uv run python run_pipeline.py --workers 8      # full data (about 40 minutes on 16 CPU cores)
 uv run python -m unittest discover tests       # unit tests
 ```
 
