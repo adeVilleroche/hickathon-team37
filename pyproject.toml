@@ -27,5 +27,3 @@ build-backend = "uv_build"
 carbon = [
     "codecarbon>=3.3.3",
 ]
-dl = [
-]
