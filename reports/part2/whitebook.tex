@@ -1,73 +1,82 @@
-\documentclass[10pt,a4paper]{article}
-\usepackage[margin=1.1cm,top=0.9cm,bottom=0.9cm]{geometry}
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[margin=1.3cm,top=1.2cm,bottom=1.1cm,columnsep=0.6cm]{geometry}
 \input{../common/preamble}
 \input{numbers}
-\usepackage{multicol}
-\setlength{\columnsep}{0.55cm}
-\setlength{\parindent}{0pt}
-\setlength{\parskip}{3pt}
+\setlength{\parskip}{0pt}
+\setlength{\textfloatsep}{6pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\intextsep}{4pt}
+\setlength{\floatsep}{4pt}
+\setlength{\dbltextfloatsep}{6pt}
+\usepackage{titlesec}
+\usepackage{stfloats}
+\titlespacing*{\section}{0pt}{5pt}{2pt}
+\titleformat*{\section}{\normalsize\bfseries}
+\renewcommand{\paragraph}[1]{\textbf{#1}\ }
 \pagestyle{empty}
-\renewcommand{\familydefault}{\sfdefault}
-
-\newcommand{\insight}[2]{\par\vspace{2pt}{\color{accent}\bfseries\large #1\enspace}{\bfseries #2}\par\vspace{1pt}}
-\newcommand{\tile}[2]{%
-  \begin{tcolorbox}[colback=white,colframe=white,boxrule=0pt,left=2pt,right=2pt,top=1pt,bottom=1pt,width=0.24\linewidth,nobeforeafter,halign=center]
-  {\color{accent}\fontsize{17}{18}\selectfont\bfseries #1}\\[1pt]{\scriptsize #2}
-  \end{tcolorbox}}
 
 \begin{document}
-
-\begin{tcolorbox}[colback=accent,colframe=accent,coltext=white,arc=3pt,left=8pt,right=8pt,top=5pt,bottom=5pt]
-{\scriptsize\bfseries WHITE BOOK \textperiodcentered{} TEAM 37 \textperiodcentered{} HI!CKATHON 2026 \textperiodcentered{} PART 2}\\[2pt]
-{\fontsize{19}{21}\selectfont\bfseries Is it the people, or the protocol?}\\[2pt]
-{\small What \nSpeeches{} million speeches from five parliaments reveal, and hide, about political emotion}
-\end{tcolorbox}
-
-\vspace{-3pt}
-\begin{tcolorbox}[colback=soft,colframe=soft,arc=3pt,left=2pt,right=2pt,top=2pt,bottom=2pt]
-\tile{\ratioExcl$\times$}{gap in exclamation marks\\between chambers}\hfill
-\tile{\arousalSpreadPct\%}{gap in measured\\emotional arousal}\hfill
-\tile{\senatCoolest/\nTopics}{topics where the calmest\\chamber ``shouts'' the most}\hfill
-\tile{\driftNPositiveC/5}{parliaments slowly heating up,\\once protocol is removed}
-\end{tcolorbox}
-
-\begin{multicols}{2}
-Headlines call parliaments ``furious'' or ``polarised'' from text metrics. But a transcript records more than a mood: house rules (British MPs address the Speaker, not each other), transcription habits (French reporters write ``!'' and \emph{applause}) and the agenda of the day. We scored \nSpeechesLong{} speeches of 30+ words from the Assemblée nationale, Sénat, House of Commons, US Congress and Italian Camera with \emph{one} emotion model, then asked how much difference is left once protocol and topic are held equal.
-
-\insight{1}{Parliaments differ in manners far more than in mood.}
-Knowing the chamber explains \etaPolite\% of the variance in polite address and \etaYou\% in ``you'', but only \etaArousal\% in arousal and \etaConfront\% in confrontation (\cref{fig:eta}). Raw counts of ``!'' vary \ratioExcl$\times$ between chambers; arousal varies \arousalSpreadPct\%.
-
+\twocolumn[{%
+\vspace*{-0.9cm}
 \begin{center}
+{\Large\bfseries Is It the People or the Protocol? Emotion Across Five Parliaments\par}
+\vspace{0.25cm}
+{\normalsize Team 37\par}
+{\small Hi!ckathon 2026 \textperiodcentered{} White Book \textperiodcentered{} \url{https://github.com/adeVilleroche/hickathon-team37}\par}
+\vspace{0.3cm}
+{\small\bfseries Abstract\par}
+\vspace{0.1cm}
+\begin{minipage}{0.9\textwidth}\small
+We score \nSpeechesLong{} speeches of 30+ words from the Assemblée nationale, Sénat, House of Commons, US Congress and Camera dei Deputati with one emotion model (Part~1) and ask how much of the difference between chambers is left once protocol and topic are held equal. Chambers differ \ratioExcl$\times$ in exclamation marks but only \arousalSpreadPct\% in arousal; what remains are stable topic-level ``personalities'' and a slow rise in arousal everywhere. The \nCards{} chamber$\times$topic profiles power \emph{Chamber Clash}, a card game that is both our demo and an interface to the analysis.
+\end{minipage}
+\end{center}
+\vspace{0.1cm}
+\noindent\rule{\textwidth}{0.4pt}
+\vspace{0.3cm}
+}]
+
+\section{Problem description}
+Headlines rank parliaments as ``furious'' or ``calm'' from raw averages or visible cues such as ``!''. A transcript, however, mixes how politicians feel with house rules (British MPs address the Speaker, not each other), transcription habits (French reporters note ``!'' and \emph{applause}) and agendas.
+
+\section{Data and method}
+\paragraph{One yardstick.} Every speech is scored for valence and arousal by the portable EmoBank models of Part~1 (calibrated Ridge and LightGBM), so all five chambers, Italy included, are measured on the same translation-side English scale. Only aggregates are kept, never speech text.
+\paragraph{Topics.} A trilingual tagger built on the organisers' theme dictionary matches each speech in its native language to one of \nTopics{} topics (\nTagged{} tagged speeches).
+\paragraph{Protocol vs mood.} $\eta^2$, the share of a measure's speech-level variance explained by the chamber, for protocol markers and emotion measures (\cref{fig:eta}).
+\paragraph{Drift.} Per chamber, arousal is regressed on year, raw, then with log length and topic fixed effects, then with six protocol markers (year-block bootstrap).
+
+\begin{figure}[h]
+\centering
 \includegraphics[width=0.95\linewidth]{wb_protocol_vs_mood.pdf}
-\captionof{figure}{Share of each measure's variance explained by the chamber. Red: protocol and transcription; blue: emotion.}
+\caption{Share of each measure's variance explained by the chamber ($\eta^2$). Red: protocol and transcription; blue: emotion.}
 \label{fig:eta}
-\end{center}
+\end{figure}
 
-\insight{2}{Punctuation is a trap.}
-The French Sénat holds the \emph{calmest} debate of all five chambers on \senatCoolest{} of \nTopics{} topics, yet has the \emph{most} exclamation marks on \senatLoudest{} of \nTopics. A naive ``!'' count crowns the coolest chamber the angriest.
+\begin{figure*}[b]
+\centering
+\includegraphics[width=\textwidth]{wb_heatmaps.pdf}
+\caption{Two of the seven \emph{Chamber Clash} card stats, as percentiles across the \nCards{} cards. Red outlines: the top topic of each chamber (fight) and the top chamber on each topic (hedging). AN/SEN: France; HoC: UK; USC: US; CdD: Italy.}
+\label{fig:heat}
+\end{figure*}
 
-\insight{3}{Compare like with like.}
-Agendas differ, so ranking chambers on raw averages mixes temper with topic. Matching the topic basket reorders the ``hottest chamber'' podium (\rankRaw{} becomes \rankMatched). What remains are stable personalities: the US Congress is the most combative on \usFight{} of \nTopics{} topics, the Commons hedges most on \hocHedge{} of \nTopics, and immigration is the gloomiest debate in \immigrationGloomiest{} of 5 parliaments.
+\section{Chamber Clash: the analysis as a game}
+Each chamber$\times$topic pair with at least \minCardN{} speeches becomes a card (\nCards{} cards) with seven percentile stats: \emph{Heat} (arousal), \emph{Sunshine} (valence), \emph{Mood swings}, \emph{Fight}, \emph{Teamwork}, \emph{Hedging} and \emph{Shouting} (``!''). Top-Trumps style, the player picks the stat their card should win on, solo against the computer, offline in a browser; an Explore tab shows the full grid (\cref{fig:heat}). \emph{Shouting} is a deliberate trap: it measures transcription, not passion, so winning means learning which differences are real.
 
-\insight{4}{Debate is warming slowly, and it is not the transcript.}
-Arousal rises within every chamber. Holding speech length, topic and six protocol markers fixed, the trend stays positive in all \driftNPositiveC{} chambers, with a median \driftMedianKept\% of the raw trend surviving (\cref{fig:drift}). It is slow: about \driftMedianSlope{} standard deviations per decade, \driftDecadeShare\% of the gap between the hottest and coolest chamber. Crises barely register: 2008, 2016 and 2020 differ from their neighbouring years by at most \driftMaxEvent{}~SD. Heat builds as a climate, not as weather.
+\section{Findings}
+\paragraph{(1) Manners differ far more than mood.} The chamber explains \etaPolite\% of the variance in polite address and \etaYou\% in ``you'', but only \etaArousal\% in arousal and \etaConfront\% in confrontation.
 
-\begin{center}
-\includegraphics[width=0.92\linewidth]{drift_decomposition.pdf}
-\captionof{figure}{Arousal trend per decade with 95\% year-bootstrap intervals, raw and after controls. AN/SEN: France; HoC: UK; USC: US; CdD: Italy.}
+\paragraph{(2) Punctuation is a trap.} The Sénat has the calmest debates on \senatCoolest{} of \nTopics{} topics, yet the most ``!'' on \senatLoudest{} of \nTopics: a naive count ranks the calmest chamber as the angriest.
+
+\paragraph{(3) Compare within topics.} Matching the topic basket reorders the arousal ranking (\rankRaw{} becomes \rankMatched). Stable profiles remain (\cref{fig:heat}): the Commons hedges most on \hocHedge{} of \nTopics{} topics, and defence is the most combative topic in \defenceFight{} of 5 chambers.
+
+\paragraph{(4) Debate is warming slowly.} With length, topic and protocol held fixed, the trend stays positive in all \driftNPositiveC{} chambers, keeping a median \driftMedianKept\% of the raw trend (\cref{fig:drift}). It is about \driftMedianSlope{}~SD per decade (\driftDecadeShare\% of the gap between chambers), and 2008, 2016 and 2020 differ from neighbouring years by ${\le}\,$\driftMaxEvent{}~SD: a climate, not weather.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\linewidth]{wb_drift.pdf}
+\caption{Arousal trend per decade with 95\% year-bootstrap intervals, raw and after controls.}
 \label{fig:drift}
-\end{center}
+\end{figure}
 
-\begin{tcolorbox}[colback=soft,colframe=accent,boxrule=0.6pt,arc=2pt,left=4pt,right=4pt,top=3pt,bottom=3pt,title={\bfseries What should change},fonttitle=\small,colbacktitle=accent,toptitle=1pt,bottomtitle=1pt]
-\begin{itemize}[leftmargin=0.9em]
-\item \textbf{Newsrooms:} never rank parliaments on punctuation, applause or raw averages; compare the same topic.
-\item \textbf{Parliaments and data providers:} publish transcription conventions and their changes, so ``!'' is never mistaken for anger.
-\item \textbf{Researchers and platforms rating politicians:} report how much a metric depends on the chamber's protocol (\(\eta^2\)) next to any emotion score.
-\item \textbf{Schools and visitor centres:} teach emotion-metric literacy by play with \emph{Chamber Clash}.
-\end{itemize}
-\end{tcolorbox}
-
-{\footnotesize\textbf{Chamber Clash} is a free card game built on these \nCards{} chamber\,$\times$\,topic profiles: pick the stat that beats your opponent, and learn why the ``Shouting'' card is a trap. Solo vs computer, offline \texttt{demo/index.html}.\par
-\textbf{Limits \& ethics.} French and Italian affect is measured through machine translation; trends mix real change with translation drift we cannot fully remove. Aggregates only: no speech text, no individuals named.}
-\end{multicols}
+\section{Recommendations and limitations}
+\paragraph{Newsrooms and data providers:} compare chambers on the same topics, never on punctuation, applause or raw averages; publish transcription conventions. \paragraph{Researchers:} report a metric's $\eta^2$ on the chamber next to any emotion score, and test whether rising arousal tracks polarisation. \paragraph{Schools and visitor centres:} teach emotion-metric literacy by play with \emph{Chamber Clash}. \paragraph{Limitations:} French and Italian affect is measured through machine translation, so trends may include translation drift; topic tagging is lexical. Every number here is generated by \texttt{part2/drift.py}.
 \end{document}

@@ -19,8 +19,8 @@ class PipelineConfig:
     Attributes:
         data_dir: competition CSVs plus ``lexicons/``, ``emobank/`` and ``parlasent/``.
         output_root: parent folder of every run directory.
-        n_rows: if set, run on a source-stratified sample of this many rows per
-            split (``n_rows // 4`` per source) instead of the full data.
+        n_rows: if set, run on the first ``n_rows // 4`` rows of each source in
+            each split instead of the full data.
         seed: random seed for sampling and every model.
         workers: CPU workers for Word2Vec and the sentence lexicon. It changes
             speed, not results (except Word2Vec, which is only deterministic with 1).
@@ -49,7 +49,9 @@ class PipelineConfig:
     @property
     def run_dir(self) -> Path:
         """``outputs/full`` or ``outputs/sample_<n>``, so a demo never overwrites a full run."""
-        return self.output_root / ("full" if self.n_rows is None else f"sample_{self.n_rows}")
+        return self.output_root / (
+            "full" if self.n_rows is None else f"sample_{self.n_rows}"
+        )
 
     @property
     def input_dir(self) -> Path:
@@ -61,4 +63,8 @@ class PipelineConfig:
 
     def cache_key(self) -> dict[str, object]:
         """Options that change results. ``workers`` is left out: it only changes speed."""
-        return {"data_dir": str(self.data_dir), "n_rows": self.n_rows, "seed": self.seed}
+        return {
+            "data_dir": str(self.data_dir),
+            "n_rows": self.n_rows,
+            "seed": self.seed,
+        }

@@ -221,6 +221,138 @@ table.heat th.row { white-space: nowrap; }
 .finding { background: var(--floor-2); border: 1px solid var(--rule); border-radius: var(--r); padding: 14px 16px; }
 .finding .n { font-family: var(--mono); font-size: 28px; font-weight: 700; color: var(--mace); line-height: 1.1; }
 .finding p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.par { display: flex; gap: 22px; font-family: var(--mono); font-size: 13px; color: var(--muted); }
+.par b { color: var(--mace); font-size: 22px; margin-left: 4px; }
+
+/* ===== stage: spotlight on the floor, faint hemicycle benches, vignette ===== */
+body {
+  background:
+    radial-gradient(ellipse 55% 40% at 50% 42%, rgba(240,191,76,.075), transparent 70%),
+    repeating-radial-gradient(circle at 50% 118%, transparent 0 44px, rgba(255,255,255,.024) 44px 46px),
+    radial-gradient(ellipse 130% 90% at 50% 0%, #182440 0%, var(--floor) 55%, #070b14 100%);
+  background-color: var(--floor);
+  background-attachment: fixed;
+  min-height: 100vh;
+  margin: 0;
+}
+
+/* ===== board: seats + VS medallion ===== */
+.board { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 14px; }
+.seat { min-width: 0; }
+.vs { align-self: center; justify-self: center; width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; text-align: center;
+  background: radial-gradient(circle at 35% 30%, #ffe39a, var(--mace) 55%, #b9861b); color: var(--mace-ink);
+  box-shadow: 0 0 0 4px rgba(240,191,76,.18), 0 0 34px rgba(240,191,76,.35), 0 8px 18px rgba(0,0,0,.5);
+  font-family: var(--display); font-weight: 800; font-size: 26px; letter-spacing: -0.02em; z-index: 2; position: relative; }
+.vs.score { font-family: var(--mono); font-size: 17px; line-height: 1.05; }
+.vs.score small { display: block; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; opacity: .75; }
+.vs.win { background: radial-gradient(circle at 35% 30%, #b8f5d6, var(--win) 60%, #1f8a57); box-shadow: 0 0 0 4px rgba(67,196,135,.2), 0 0 40px rgba(67,196,135,.45), 0 8px 18px rgba(0,0,0,.5); }
+.vs.lose { background: radial-gradient(circle at 35% 30%, #ffc4c4, var(--lose) 60%, #a82e2e); color: #2a0707; box-shadow: 0 0 0 4px rgba(240,100,100,.2), 0 0 40px rgba(240,100,100,.4), 0 8px 18px rgba(0,0,0,.5); }
+.vs.idle { animation: breathe 2.6s ease-in-out infinite; }
+.vs.pop { animation: pop .5s cubic-bezier(.2, 1.6, .4, 1) .35s both; }
+@keyframes breathe { 50% { box-shadow: 0 0 0 7px rgba(240,191,76,.12), 0 0 50px rgba(240,191,76,.5), 0 8px 18px rgba(0,0,0,.5); } }
+@keyframes pop { from { transform: scale(.3) rotate(-25deg); opacity: 0; } }
+@media (max-width: 700px) {
+  .board { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .vs { margin: -16px 0; width: 62px; height: 62px; font-size: 22px; }
+}
+
+/* ===== round motion: deal, bars, reveal ===== */
+.seat.deal-l { animation: deal-l .55s cubic-bezier(.2, .9, .3, 1.15) both; }
+.seat.deal-r { animation: deal-r .55s cubic-bezier(.2, .9, .3, 1.15) .08s both; }
+@keyframes deal-l { from { transform: translate(-60px, -40px) rotate(-9deg); opacity: 0; } }
+@keyframes deal-r { from { transform: translate(60px, -40px) rotate(9deg); opacity: 0; } }
+.card.grow .bar i { transform-origin: left center; animation: grow .7s cubic-bezier(.2, .8, .3, 1) both; }
+.card.flip.grow .bar i { animation-delay: .3s; }
+.stats li:nth-child(2) .bar i { animation-delay: .05s; } .stats li:nth-child(3) .bar i { animation-delay: .1s; }
+.stats li:nth-child(4) .bar i { animation-delay: .15s; } .stats li:nth-child(5) .bar i { animation-delay: .2s; }
+.stats li:nth-child(6) .bar i { animation-delay: .25s; } .stats li:nth-child(7) .bar i { animation-delay: .3s; }
+@keyframes grow { from { transform: scaleX(0); } }
+.seat.won { animation: lift .5s ease .45s both; }
+.seat.won .card { box-shadow: 0 0 0 3px var(--win), 0 0 46px rgba(67,196,135,.38), 0 18px 40px rgba(0,0,0,.5); }
+.seat.lost { animation: sink .5s ease .45s both; }
+@keyframes lift { to { transform: translateY(-8px); } }
+@keyframes sink { to { transform: translateY(6px) rotate(-1.2deg) scale(.975); filter: saturate(.5) brightness(.78); } }
+.stat.picked { animation: pick-pulse 1.1s ease 2; }
+@keyframes pick-pulse { 50% { box-shadow: 0 0 0 4px rgba(240,191,76,.45); } }
+
+/* ===== rubber stamps ===== */
+.stamp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-12deg); z-index: 3; pointer-events: none;
+  border: 4px solid var(--trap); color: var(--trap); background: rgba(255,255,255,.88); border-radius: 8px; padding: 4px 14px 6px; text-align: center;
+  font-family: var(--mono); text-transform: uppercase; box-shadow: 0 6px 20px rgba(0,0,0,.35); animation: stamp .45s cubic-bezier(.3, 1.5, .5, 1) .55s both; }
+.stamp b { display: block; font-size: 34px; line-height: 1; letter-spacing: .14em; }
+.stamp small { display: block; font-size: 10px; letter-spacing: .12em; font-weight: 700; }
+@keyframes stamp { from { transform: translate(-50%, -50%) rotate(-12deg) scale(2.6); opacity: 0; } }
+.end { position: relative; }
+.end-stamp { justify-self: start; display: inline-block; transform: rotate(-4deg); border: 4px solid currentColor; border-radius: 8px; padding: 4px 16px;
+  font-family: var(--mono); font-weight: 700; font-size: clamp(20px, 4.5vw, 32px); letter-spacing: .12em; text-transform: uppercase;
+  animation: end-stamp .5s cubic-bezier(.3, 1.5, .5, 1) .2s both; }
+.end-stamp.win { color: var(--win); } .end-stamp.lose { color: var(--lose); } .end-stamp.tie { color: var(--mace); }
+@keyframes end-stamp { from { transform: rotate(-4deg) scale(2.4); opacity: 0; } }
+
+/* ===== HUD: card piles and score gain ===== */
+.pilec { display: inline-flex; align-items: center; gap: 8px; }
+.pile { display: inline-block; width: 13px; height: 18px; border-radius: 2px; margin: 0 4px 0 2px; vertical-align: -3px; border: 1px solid rgba(0,0,0,.35); }
+.pile.you { background: linear-gradient(160deg, #ffe39a, var(--mace)); }
+.pile.cpu { background: linear-gradient(160deg, #6c7b97, #3a4864); }
+.scorec { position: relative; }
+.gain { position: absolute; right: 0; top: -6px; font-family: var(--mono); font-weight: 700; font-size: 14px; color: var(--win); white-space: nowrap; pointer-events: none;
+  animation: gain 1.6s ease-out .4s both; }
+@keyframes gain { 0% { transform: translateY(6px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-26px); opacity: 0; } }
+
+/* ===== start screen hero: a fanned hand ===== */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; margin: 34px 0 22px; }
+.fan { position: relative; height: 330px; }
+.fan .card { position: absolute; left: 50%; bottom: 0; width: 400px; max-width: none; margin: 0; transform-origin: 50% 100%; transition: transform .35s ease; pointer-events: none; }
+.fan .card:nth-child(1) { transform: translateX(-50%) translateX(-120px) rotate(-14deg) scale(.5); }
+.fan .card:nth-child(2) { transform: translateX(-50%) translateX(120px) rotate(14deg) scale(.5); }
+.fan .card:nth-child(3) { transform: translateX(-50%) translateY(-14px) scale(.54); z-index: 2; }
+.fan:hover .card:nth-child(1) { transform: translateX(-50%) translateX(-150px) rotate(-19deg) scale(.5); }
+.fan:hover .card:nth-child(2) { transform: translateX(-50%) translateX(150px) rotate(19deg) scale(.5); }
+.fan:hover .card:nth-child(3) { transform: translateX(-50%) translateY(-26px) scale(.56); }
+.fan .card .stamp { animation-delay: 1s; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; counter-reset: step; }
+.steps li { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: start; counter-increment: step; }
+.steps li::before { content: counter(step); width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-family: var(--mono); font-weight: 700;
+  background: var(--floor-3); border: 1px solid var(--rule); color: var(--mace); }
+.steps li.trap::before { background: var(--trap); border-color: var(--trap); color: #fff; content: "!"; }
+.steps b { display: block; font-family: var(--display); font-size: 19px; }
+.steps span { color: var(--muted); font-size: 14px; }
+@media (max-width: 760px) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+  .fan { height: 250px; overflow-x: clip; }
+  .fan .card:nth-child(1), .fan:hover .card:nth-child(1) { transform: translateX(-50%) translateX(-68px) rotate(-11deg) scale(.38); }
+  .fan .card:nth-child(2), .fan:hover .card:nth-child(2) { transform: translateX(-50%) translateX(68px) rotate(11deg) scale(.38); }
+  .fan .card:nth-child(3), .fan:hover .card:nth-child(3) { transform: translateX(-50%) translateY(-10px) scale(.41); }
+}
+
+/* ===== living weather ===== */
+.scene .rays { transform-box: fill-box; transform-origin: center; animation: spin 26s linear infinite; }
+.scene .drift { animation: drift 7s ease-in-out infinite alternate; }
+.scene .rain { animation: rain .9s linear infinite; }
+.scene .bolt { animation: flash 3.8s linear infinite; }
+.scene .wind path { stroke-dasharray: 16 7; animation: gust 2.2s linear infinite; }
+.scene .fog { animation: fog 6s ease-in-out infinite alternate; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes drift { to { transform: translateX(7px); } }
+@keyframes rain { from { transform: translate(1px, -4px); opacity: 0; } 30% { opacity: 1; } to { transform: translate(-3px, 7px); opacity: 0; } }
+@keyframes flash { 0%, 86%, 92%, 100% { opacity: 1; } 88%, 94% { opacity: .15; } 90% { opacity: 1; filter: drop-shadow(0 0 6px #fff3a0); } }
+@keyframes gust { to { stroke-dashoffset: -46; } }
+@keyframes fog { to { transform: translateX(-10px); opacity: .3; } }
+
+/* ===== card back: gold frame and guilloche ===== */
+.card.back { border: 6px solid #26324c; background: #141d31; }
+.back-inner {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(240,191,76,.10), transparent 55%),
+    repeating-radial-gradient(circle at 50% 50%, rgba(240,191,76,.07) 0 1px, transparent 1px 9px),
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,.025) 0 6deg, transparent 6deg 12deg) !important;
+  box-shadow: inset 0 0 0 10px #141d31, inset 0 0 0 12px rgba(240,191,76,.55), inset 0 0 0 18px #141d31, inset 0 0 0 19px rgba(240,191,76,.25);
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
 </style>
 
 <div class="wrap">
@@ -376,6 +508,25 @@ const setup = {
   alias: storage.get("cc-alias") || "",
 };
 let G = null;
+// Standalone = opened outside claude.ai (GitHub Pages, offline file): no shared board, so the ceremony becomes a fixed-hand challenge with a par.
+const STANDALONE = !(window.claude && typeof window.claude.use === "function");
+// The ceremony deal is seeded and you call every round; with 25 cards each and winnings going to the back,
+// round i always pits your card i against the opponent's card i, so the best possible score is fixed.
+function parScore() {
+  const deck = shuffle(CARDS, mulberry32(hashString("chamber-clash:" + setup.code.trim().toUpperCase())));
+  const you = deck.filter((_, i) => i % 2 === 0), cpu = deck.filter((_, i) => i % 2 === 1);
+  let score = 0, streak = 0;
+  for (let i = 0; i < 10; i++) {
+    const a = you[i], b = cpu[i];
+    const beats = kind => STATS.some(s => (s.kind === "trap") === kind && a.stats[s.key] > b.stats[s.key]);
+    const emotionWin = beats(false), trapWin = beats(true);
+    if (emotionWin || trapWin) { streak++; score += (emotionWin ? 100 : 50) + 25 * (streak - 1); }
+    else if (!STATS.some(s => a.stats[s.key] === b.stats[s.key])) streak = 0; // a tie keeps the streak alive
+  }
+  return score;
+}
+const PAR = parScore();
+const bestLive = () => Number(storage.get("cc-best-live") || 0);
 
 function newGame(mode) {
   const live = mode === "live";
@@ -391,7 +542,7 @@ function newGame(mode) {
     pot: [],
     round: 1, chooser: "you", phase: "pick", cpuChoice: null,
     score: 0, streak: 0, wins: 0, losses: 0, ties: 0, trapWins: 0, trapPicks: 0, cpuTrapWins: 0,
-    last: null, rand,
+    last: null, rand, dealFresh: true, shownScore: 0,
   };
   renderPlay();
   say(live ? "Order, order! The ceremony challenge is open. Ten hands, the same for every member." : "Order, order! The House will come to order. The cards are dealt.");
@@ -448,6 +599,7 @@ function nextRound() {
     return;
   }
   G.round++;
+  G.dealFresh = true;
   G.phase = "pick";
   G.cpuChoice = null;
   if (G.chooser === "cpu") { G.cpuChoice = cpuPick(G.cpu[0]); G.phase = "cpu-pick"; }
@@ -536,6 +688,7 @@ function skyColors(heat) {
   return [mix(lo[1], hi[1], t), mix(lo[2], hi[2], t)];
 }
 const cloud = (x, y, s, cls) => `<g class="${cls}" transform="translate(${x} ${y}) scale(${s})"><circle cx="0" cy="0" r="7"/><circle cx="9" cy="-4" r="9"/><circle cx="19" cy="0" r="7"/><rect x="0" y="0" width="19" height="7"/></g>`;
+const drift = (inner, delay) => `<g class="drift" style="animation-delay:-${delay}s">${inner}</g>`;
 
 function forecast(st) {
   const parts = [st.heat >= 67 ? "hot" : st.heat >= 34 ? "mild" : "cool", st.sunshine >= 60 ? "sunny" : st.sunshine >= 35 ? "cloudy" : "gloomy"];
@@ -554,16 +707,16 @@ function cardArt(card) {
   s += `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs>`;
   s += `<rect width="200" height="110" fill="url(#${id})"/>`;
   if (st.sunshine >= 35) {
-    s += `<g class="sun"><circle cx="158" cy="26" r="10"/>`;
+    s += `<g class="sun"><circle cx="158" cy="26" r="10"/><g class="rays">`;
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; s += `<line x1="${(158 + 13 * Math.cos(a)).toFixed(1)}" y1="${(26 + 13 * Math.sin(a)).toFixed(1)}" x2="${(158 + 18 * Math.cos(a)).toFixed(1)}" y2="${(26 + 18 * Math.sin(a)).toFixed(1)}"/>`; }
-    s += `</g>`;
-    if (st.sunshine < 60) s += cloud(150, 32, 1.1, "cloud");
+    s += `</g></g>`;
+    if (st.sunshine < 60) s += drift(cloud(150, 32, 1.1, "cloud"), 0);
   } else {
-    s += cloud(118, 22, 1.3, "cloud dark") + cloud(150, 30, 1.1, "cloud dark");
-    for (let i = 0; i < 9; i++) s += `<line class="rain" x1="${122 + i * 6}" y1="${44 + (i % 3) * 4}" x2="${118 + i * 6}" y2="${52 + (i % 3) * 4}"/>`;
+    s += drift(cloud(118, 22, 1.3, "cloud dark"), 0) + drift(cloud(150, 30, 1.1, "cloud dark"), 2.5);
+    for (let i = 0; i < 9; i++) s += `<line class="rain" style="animation-delay:-${((i * 0.37) % 0.9).toFixed(2)}s" x1="${122 + i * 6}" y1="${44 + (i % 3) * 4}" x2="${118 + i * 6}" y2="${52 + (i % 3) * 4}"/>`;
   }
   let fx = "";
-  if (st.fight >= 75) fx += cloud(58, 14, 1, "cloud dark") + `<polygon class="bolt" points="74,22 66,36 72,36 66,50 80,32 74,32 80,22"/>`;
+  if (st.fight >= 75) fx += drift(cloud(58, 14, 1, "cloud dark"), 1.2) + `<polygon class="bolt" points="74,22 66,36 72,36 66,50 80,32 74,32 80,22"/>`;
   if (st.swings >= 75) fx += `<g class="wind"><path d="M96 16q9-5 18 0t18 0"/><path d="M92 26q9-5 18 0t16 0"/><path d="M100 36q8-4 16 0"/></g>`;
   s += `<g class="bldg">${BUILDINGS[card.chamber]()}</g><rect y="100" width="200" height="10" class="ground"/>` + fx;
   if (st.hedging >= 80) s += `<rect y="70" width="200" height="9" class="fog"/><rect y="84" width="200" height="7" class="fog"/>`;
@@ -577,7 +730,7 @@ function renderCard(card, opts = {}) {
   const ch = CH[card.chamber];
   const record = isRecord(card);
   const root = el("article", {
-    class: "card" + (opts.flip ? " flip" : "") + (record ? " foil" : ""),
+    class: "card" + (opts.flip ? " flip" : "") + (opts.grow ? " grow" : "") + (record ? " foil" : ""),
     style: `--chamber: var(--c-${card.chamber})`,
     "aria-label": `${ch.name}, ${card.topic}${record ? ", record card" : ""}`,
   });
@@ -586,6 +739,7 @@ function renderCard(card, opts = {}) {
   const art = el("div", { class: "art" });
   art.innerHTML = cardArt(card);
   if (record) art.append(el("span", { class: "ribbon" }, "Record"));
+  if (opts.stamp) art.append(el("span", { class: "stamp", "aria-hidden": "true" }, el("b", {}, "Trap"), el("small", {}, "protocol, not passion")));
   root.append(
     el("header", { class: "tt-head" },
       el("span", { class: "code" }, cardCode(card)),
@@ -635,17 +789,34 @@ function renderPlay() {
   if (G.phase === "cpu-pick") prompt = `${opp} won the last round and calls ${STAT[G.cpuChoice].label}.`;
   if (G.phase === "reveal") prompt = G.last.outcome === "win" ? "Round won" : G.last.outcome === "lose" ? "Round lost" : "Tie: both cards go to the Speaker's box";
 
+  // one-shot animation cues: a fresh deal, and the points gained since the last render
+  const dealing = G.dealFresh; G.dealFresh = false;
+  const gain = G.score - (G.shownScore || 0); const fromScore = G.shownScore || 0; G.shownScore = G.score;
+  const pile = (n, who) => el("span", { class: "pile " + who, "aria-hidden": "true",
+    style: `box-shadow:${Array.from({ length: Math.min(6, Math.ceil(n / 4)) }, (_, i) => `${(i + 1) * 1.6}px ${-(i + 1) * 1.6}px 0 -1px ${who === "you" ? "#c99a2e" : "#33405a"}, ${(i + 1) * 1.6}px ${-(i + 1) * 1.6}px 0 0 rgba(0,0,0,.45)`).join(", ") || "none"}` });
+  const scoreNum = el("b", {}, fmt(gain > 0 && !reduceMotion ? fromScore : G.score));
+  const scoreBox = el("span", { class: "scorec" }, "Score ", scoreNum,
+    gain > 0 ? el("span", { class: "gain", "aria-hidden": "true" }, `+${gain}${G.streak > 1 ? ` · streak ×${G.streak}` : ""}`) : null);
   view.append(el("div", { class: "hud" },
     el("div", { class: "prompt", "aria-live": "polite" }, prompt),
     el("div", { class: "counts" },
       el("span", {}, roundsLabel),
-      el("span", {}, "You ", el("b", {}, G.you.length)),
-      el("span", {}, "Opponent ", el("b", {}, G.cpu.length)),
+      el("span", { class: "pilec" }, pile(G.you.length, "you"), "You ", el("b", {}, G.you.length)),
+      el("span", { class: "pilec" }, pile(G.cpu.length, "cpu"), "Opponent ", el("b", {}, G.cpu.length)),
       G.pot.length ? el("span", {}, "Speaker's box ", el("b", {}, G.pot.length)) : null,
-      el("span", {}, "Score ", el("b", {}, fmt(G.score))),
+      scoreBox,
       voiceToggle(),
     ),
   ));
+  if (gain > 0 && !reduceMotion) {
+    const t0 = performance.now() + 400;
+    const tick = now => {
+      const t = Math.min(1, Math.max(0, (now - t0) / 700));
+      scoreNum.textContent = fmt(Math.round(fromScore + (G.score - fromScore) * (1 - (1 - t) ** 3)));
+      if (t < 1 && scoreNum.isConnected) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
 
   const reveal = G.phase === "reveal";
   const mine = reveal ? G.last.a : G.you[0];
@@ -653,11 +824,20 @@ function renderPlay() {
   const resA = reveal ? (G.last.outcome === "win" ? "won" : G.last.outcome === "lose" ? "lost" : "") : "";
   const resB = reveal ? (G.last.outcome === "lose" ? "won" : G.last.outcome === "win" ? "lost" : "") : "";
   const picked = reveal ? G.last.statKey : G.phase === "cpu-pick" ? G.cpuChoice : null;
+  const trapRound = reveal && STAT[G.last.statKey].kind === "trap";
+  let vs;
+  if (reveal) {
+    const k = G.last.statKey, o = G.last.outcome;
+    vs = el("div", { class: `vs score pop ${o === "win" ? "win" : o === "lose" ? "lose" : ""}`, role: "img",
+      "aria-label": `${STAT[k].label}: ${mine.stats[k]} against ${theirs.stats[k]}` },
+      el("span", {}, el("small", {}, STAT[k].label), `${mine.stats[k]}:${theirs.stats[k]}`));
+  } else vs = el("div", { class: "vs idle", "aria-hidden": "true" }, "VS");
   view.append(el("div", { class: "board" },
-    el("div", {}, el("p", { class: "side-label" }, "Your card"),
-      renderCard(mine, { pickable: G.phase === "pick", picked, result: resA })),
-    el("div", {}, el("p", { class: "side-label" }, `Opponent · ${opp}`),
-      reveal ? renderCard(theirs, { picked: G.last.statKey, result: resB, flip: true }) : cardBack(G.phase === "cpu-pick" ? `${opp} calls ${STAT[G.cpuChoice].label}` : "Face down")),
+    el("div", { class: "seat" + (dealing ? " deal-l" : "") + (resA ? " " + resA : "") }, el("p", { class: "side-label" }, "Your card"),
+      renderCard(mine, { pickable: G.phase === "pick", picked, result: resA, grow: dealing, stamp: trapRound && resA === "won" })),
+    vs,
+    el("div", { class: "seat" + (dealing ? " deal-r" : "") + (resB ? " " + resB : "") }, el("p", { class: "side-label" }, `Opponent · ${opp}`),
+      reveal ? renderCard(theirs, { picked: G.last.statKey, result: resB, flip: true, grow: true, stamp: trapRound && resB === "won" }) : cardBack(G.phase === "cpu-pick" ? `${opp} calls ${STAT[G.cpuChoice].label}` : "Face down")),
   ));
 
   if (reveal) view.append(renderVerdict());
@@ -727,7 +907,17 @@ function renderStart(view) {
 
   const aliasInput = el("input", { type: "text", id: "alias", maxlength: "20", placeholder: "Nickname for the board", value: setup.alias, "aria-label": "Nickname for the leaderboard" });
   aliasInput.addEventListener("input", () => { setup.alias = aliasInput.value.slice(0, 20); storage.set("cc-alias", setup.alias); });
-  const live = el("div", { class: "mode" },
+  const live = STANDALONE ? el("div", { class: "mode" },
+    el("div", { class: "eyebrow" }, "Same 10 hands for everyone"),
+    el("h2", {}, "Fixed-hand challenge"),
+    el("p", {}, "Everyone gets the same 10 hands against the Analyst, and you pick the stat every round. You score 100 per win and 25 more per win in a row, but a win with the Shouting trap only scores 50."),
+    el("div", { class: "par" },
+      el("span", {}, "Par ", el("b", {}, fmt(PAR))),
+      el("span", {}, "Your best ", el("b", {}, bestLive() ? fmt(bestLive()) : "–"))),
+    el("p", { style: "font-size:13px" }, "Par is the best possible score on these hands. Can you match it without the trap?"),
+    el("div", { class: "row", style: "display:flex;gap:10px;flex-wrap:wrap;margin-top:auto" },
+      el("button", { class: "btn primary", onclick: () => newGame("live") }, "Start the challenge")),
+  ) : el("div", { class: "mode" },
     el("div", { class: "eyebrow" }, "Live event · shared leaderboard"),
     el("h2", {}, "Ceremony challenge"),
     el("p", {}, "Everyone gets the same 10 hands against the Analyst, and you pick the stat every round. You score 100 per win and 25 more per win in a row, but a win with the Shouting trap only scores 50."),
@@ -736,8 +926,30 @@ function renderStart(view) {
       el("button", { class: "btn primary", onclick: () => newGame("live") }, "Start the challenge"),
       el("button", { class: "btn", onclick: showJoin }, "Show join QR")),
   );
-  view.append(el("div", { class: "modes" }, solo, live));
-  view.append(el("div", { class: "lb-grid" }, renderFindings(), leaderboardPanel()));
+  view.append(renderHero(), el("div", { class: "modes" }, solo, live));
+  view.append(el("div", { class: "lb-grid" }, renderFindings(), STANDALONE ? recordPanel() : leaderboardPanel()));
+}
+function recordPanel() {
+  const best = bestLive(), solo = Number(storage.get("cc-best-solo") || 0);
+  return el("div", { class: "board-lb" }, el("h3", {}, "Your record"),
+    el("ol", {},
+      el("li", {}, el("span", { class: "rank" }, "★"), el("span", {}, "Fixed-hand challenge"), el("span", { class: "pts" }, best ? `${fmt(best)} / ${fmt(PAR)}` : "not played")),
+      el("li", {}, el("span", { class: "rank" }, "♠"), el("span", {}, "Best solo game"), el("span", { class: "pts" }, solo ? fmt(solo) : "not played"))),
+    el("p", { class: "note", style: "margin:8px 0 0" }, "Kept on this device only."));
+}
+
+/* start-screen hero: a fanned hand of three real cards, plus the rules in three steps */
+const HERO_CARDS = ["uk_commons|Democracy", "us_congress|Immigration", "senat|Pensions & welfare"];
+function renderHero() {
+  const fan = el("div", { class: "fan", "aria-hidden": "true" },
+    HERO_CARDS.map(id => CARDS.find(c => c.id === id)).filter(Boolean)
+      .map(card => renderCard(card, { picked: card.chamber === "senat" ? "shouting" : null, stamp: card.chamber === "senat" })));
+  const steps = el("ol", { class: "steps" },
+    el("li", {}, el("div", {}, el("b", {}, "Pick a stat"), el("span", {}, "Each card is one parliament debating one topic, scored 0 to 100 on seven measures."))),
+    el("li", {}, el("div", {}, el("b", {}, "Higher number wins"), el("span", {}, "The winner takes both cards. Take the deck, or lead after ten rounds."))),
+    el("li", { class: "trap" }, el("div", {}, el("b", {}, "Beware the Shouting trap"), el("span", {}, "It counts exclamation marks: it measures the transcriber, not the temper."))),
+  );
+  return el("div", { class: "hero" }, fan, steps);
 }
 
 function renderFindings() {
@@ -762,7 +974,9 @@ function renderEnd(view) {
   else if (G.cpuTrapWins > 0) lesson = "The Protocol Hunter beat you with Shouting. Exclamation marks are a French transcription habit, so a raw '!' count makes the calm Sénat look like the angriest parliament.";
 
   view.append(el("div", { class: "end" },
-    el("div", { class: "eyebrow" }, G.live ? `Ceremony challenge · code ${setup.code}` : `Solo · ${LEVELS[G.level].label}`),
+    el("div", { class: "eyebrow" }, G.live ? (STANDALONE ? `Fixed-hand challenge · par ${fmt(PAR)}` : `Ceremony challenge · code ${setup.code}`) : `Solo · ${LEVELS[G.level].label}`),
+    el("div", { class: "end-stamp " + (won ? "win" : youCards === cpuCards ? "tie" : "lose"), "aria-hidden": "true" },
+      won ? "Motion carried" : youCards === cpuCards ? "Hung parliament" : "Motion falls"),
     el("h2", {}, title),
     el("div", { class: "bigscore" }, fmt(G.score), el("span", { style: "font-size:16px;color:var(--muted);margin-left:8px" }, "points")),
     el("p", {}, `${G.wins} won · ${G.losses} lost · ${G.ties} tied · cards ${youCards}–${cpuCards}`),
@@ -772,10 +986,10 @@ function renderEnd(view) {
       el("button", { class: "btn primary", onclick: () => newGame(G.mode) }, "Play again"),
       el("button", { class: "btn", onclick: () => { G = null; renderPlay(); } }, "Change mode"),
       el("button", { class: "btn", onclick: () => showView("explore") }, "Explore the deck"),
-      G.live ? el("button", { class: "btn", onclick: showJoin }, "Show join QR") : null,
+      G.live && !STANDALONE ? el("button", { class: "btn", onclick: showJoin }, "Show join QR") : null,
     ),
   ));
-  if (G.live) view.append(el("div", { style: "margin-top:16px" }, leaderboardPanel()));
+  if (G.live && !STANDALONE) view.append(el("div", { style: "margin-top:16px" }, leaderboardPanel()));
 }
 
 /* ---------- live leaderboard (db capability; game works without it) ---------- */
@@ -835,6 +1049,11 @@ async function onGameOver() {
   if (!G.live) return;
   const status = $("#post-status");
   const say = t => { if (status) status.textContent = t; };
+  if (STANDALONE) {
+    const gap = PAR - G.score;
+    say(gap <= 0 ? `Par! ${fmt(G.score)} is the best possible score on these hands.` : `You scored ${fmt(G.score)} of a possible ${fmt(PAR)} (par). ${G.score > best ? "New personal best." : `Your best: ${fmt(Math.max(best, G.score))}.`}`);
+    return;
+  }
   if (!LB.db || !LB.uid) { say("Score kept on this device. Open the page on claude.ai to post it to the live board."); return; }
   try {
     const ref = LB.db.collection("scores").doc(LB.uid);
@@ -974,6 +1193,7 @@ function startPitch() {
   G.you = PITCH_OPENING.you.map(byId);
   G.cpu = PITCH_OPENING.cpu.map(byId);
   rest.forEach((c, i) => G[i % 2 ? "cpu" : "you"].push(c));
+  G.dealFresh = true;
   showView("play");
   renderPlay();
 }

@@ -45,12 +45,12 @@ class Stage:
 
 
 def run_sample(cfg: PipelineConfig) -> None:
-    """Stage ``sample``: write the stratified sample of the competition CSVs (sample runs only)."""
+    """Stage ``sample``: write the first ``n_rows // 4`` rows per source of the competition CSVs (sample runs only)."""
     data.write_sample(cfg, cfg.stage_dir("sample"))
 
 
 STAGES: tuple[Stage, ...] = (
-    Stage("sample", run_sample, (), "stratified sample of the competition CSVs (--n-rows only)"),
+    Stage("sample", run_sample, (), "first rows of each source of the competition CSVs (--n-rows only)"),
     Stage("embeddings", embeddings.run, ("sample",), "Word2Vec per language + Procrustes alignment"),
     Stage("emobank_proxy", emobank_proxy.run, ("embeddings",), "EmoBank TF-IDF and embedding Ridge, speech level"),
     Stage("tfidf_bridge", tfidf_bridge.run, ("emobank_proxy",), "French TF-IDF component from translation-side features"),

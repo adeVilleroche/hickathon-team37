@@ -1,0 +1,151 @@
+CHAMBER CLASH - Part 2 explained (for building the pitch)
+Team 37, Hi!ckathon 2026
+=========================================================================
+
+1. THE QUESTION WE WERE GIVEN
+-------------------------------------------------------------------------
+The theme for Part 2 was: "notable differences in emotionality between
+parliaments". In plain words: are some parliaments more emotional, angrier,
+or more positive than others?
+
+We looked at 1.68 million speeches from five parliaments:
+  - Assemblee nationale (France)
+  - Senat (France)
+  - House of Commons (United Kingdom)
+  - US Congress (United States)
+  - Camera dei Deputati (Italy)
+
+Every speech was scored by the same emotion "ruler" (the model we built in
+Part 1). It gives each speech two main scores:
+  - Arousal: how intense or heated the language is (calm vs. agitated).
+  - Valence: how positive or negative it is.
+Because the same ruler is used everywhere, the parliaments can be compared
+fairly.
+
+
+2. OUR ANGLE: "IS IT THE PEOPLE, OR THE PROTOCOL?"
+-------------------------------------------------------------------------
+A transcript of a debate does not only record how people feel. It also
+records:
+  - House rules. British MPs must talk to the Speaker, not to each other,
+    so they almost never say "you" directly.
+  - Writing habits of the transcribers. French transcribers write "!" and
+    notes like "(applause)" far more often than American ones.
+  - The topic of the day. A debate on immigration is naturally gloomier
+    than one on health.
+
+So if you just count exclamation marks or angry words, you may be measuring
+the rules and the typists, not the politicians. Our project separates the
+two.
+
+
+3. THE FOUR KEY FINDINGS
+-------------------------------------------------------------------------
+Finding 1 - Parliaments differ in manners far more than in mood.
+  - The number of exclamation marks varies up to 148 TIMES between
+    parliaments. The use of "you" varies 18 times.
+  - But actual emotional intensity (arousal) varies by only about 3%.
+  - Knowing which parliament a speech comes from tells you about 5 times
+    more about its politeness formulas than about its emotion.
+
+Finding 2 - Punctuation is a trap.
+  - The French Senat has the MOST exclamation marks on all 10 topics...
+  - ...and yet it is the CALMEST of the five parliaments on all 10 topics.
+  - A naive "count the !" approach would crown the calmest chamber the
+    angriest one.
+
+Finding 3 - Compare like with like (same topic), and real personalities
+appear.
+  - Parliaments do not talk about the same things equally often, so raw
+    averages mix temper with agenda. Once we compare the same topics, the
+    ranking of the "hottest" parliament changes (the US Congress moves to
+    first place, ahead of the Commons).
+  - Stable personalities remain:
+      * The US Congress is the most combative on 8 of 10 topics.
+      * The House of Commons is the most cautious ("perhaps", "it seems")
+        on all 10 topics.
+      * Immigration is the gloomiest debate in all 5 parliaments, from Rome
+        to Washington.
+
+Finding 4 - Debate is slowly heating up, and it is not just the transcript.
+  - In all 5 parliaments, debates have become slightly more heated over the
+    years, even after removing the effect of speech length, topic and
+    writing habits.
+  - It is slow and steady: a gradual "climate change", not sudden storms.
+    Big crises (2008 financial crisis, 2016 Brexit/Trump, 2020 Covid)
+    barely show up as spikes.
+
+(10 topics: climate, defence, democracy, digital/AI, economy, Europe,
+health, immigration, pensions, public finances.)
+
+
+4. WHY IT MATTERS (the "so what")
+-------------------------------------------------------------------------
+Emotion scores from text are increasingly used to rate politicians, compare
+countries and write headlines like "the angriest parliament in Europe".
+Our message: before you say that, check whether you are measuring the
+people or the protocol.
+Who should care: journalists (compare the same topic, never punctuation),
+parliaments (publish transcription rules), researchers (report how much a
+score depends on house rules), and schools / visitor centres (teach it
+through play, with our game).
+
+
+5. THE DEMO: "CHAMBER CLASH" (a card game)
+-------------------------------------------------------------------------
+Idea: we turned the results into a card battle game, like the classic
+"Top Trumps" format. It runs in any web browser, no install needed.
+
+The cards
+  - 50 cards = 5 parliaments x 10 topics. Example card: "US Congress -
+    Immigration".
+  - Each card shows the flag, the parliament building, and a "sky" drawn
+    from its emotions (sunny, stormy, etc.).
+  - Each card has 7 stats, each scored 0 to 100 (100 = highest of all 50
+    cards):
+      Heat          - how intense / heated the language is
+      Sunshine      - how positive it is
+      Mood swings   - how sharply the emotion jumps around
+      Fight         - confrontational, angry language
+      Teamwork      - cooperation words and the collective "we"
+      Hedging       - caution words: perhaps, might, it seems
+      Shouting      - exclamation marks  <-- marked as a TRAP
+
+How to play
+  - You and the computer each get a card. You pick the stat you think is
+    higher on your card. Higher number wins and takes both cards.
+  - Win by taking every card, or by leading after 10 rounds.
+  - Three computer levels: Rookie (random), Analyst (plays its best real
+    emotion stat), Protocol Hunter (also loves using the Shouting trap).
+  - Points: 100 per win, +25 bonus for each win in a row, but a win with
+    "Shouting" only gives 50. The game teaches you that Shouting is a cheap
+    win: it measures the typist, not the temper.
+  - A "Voice of the Speaker" announces the results ("The ayes have it!",
+    "Order! That was the Shouting trap...").
+
+Other parts of the demo
+  - Ceremony challenge: everyone in the room gets the SAME 10 hands, plays
+    against the computer, and their score goes on a shared live
+    leaderboard. People join by scanning a QR code shown on screen.
+  - Explore the deck: a table of all 50 cards, to browse which parliament
+    is highest on which stat.
+  - It only uses averages. No speech text and no individual politicians
+    are shown (competition rules).
+
+The 25-second demo moment for the video (fixed opening, always the same)
+  - Round 1: US Congress vs Senat, both on Immigration. Play "Fight":
+    98 vs 54, the US wins. The Speaker says it is the most combative
+    immigration debate of all five parliaments.
+  - Round 2: Senat on Pensions. Play "Shouting": it wins 98 to 38!
+    The Speaker calls "Order! That was the Shouting trap."
+    -> The calmest debate in the whole deck just won on punctuation.
+    This is our whole message in one click.
+
+
+6. PRACTICAL REMINDERS FOR THE VIDEO
+-------------------------------------------------------------------------
+  - 2:30 to 3:00, one continuous take, no editing. Every speaker must be
+    on camera while talking. Don't attribute opinions to named politicians.
+  - A draft script with timings exists (part2/report/pitch_script.md).
+    It says the US is most combative on "9 of 10" topics; the correct
+    number is 8 of 10.

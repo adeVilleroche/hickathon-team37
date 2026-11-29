@@ -52,28 +52,29 @@ def check_inputs(cfg: PipelineConfig) -> None:
 # --------------------------------------------------------------------------- competition data
 
 
-def sample_positions(sources: pd.Series, n_rows: int, seed: int) -> list[int]:
-    """Positions of a seeded sample with ``n_rows // n_sources`` rows per source, in file order.
+def first_positions(sources: pd.Series, n_rows: int) -> list[int]:
+    """Positions of the first ``n_rows // n_sources`` rows of each source, in file order.
 
-    The CSVs are sorted by source, so the first ``n`` rows would all be French
-    (``assemblee``). A stratified sample keeps both languages, which the
-    cross-lingual stages need.
+    The CSVs are sorted by source, so the first ``n`` rows overall would all be
+    French (``assemblee``). Taking the first rows of each source keeps both
+    languages, which the cross-lingual stages need.
     """
     per_source = n_rows // sources.nunique()
     frame = pd.DataFrame({"source": sources.to_numpy()})
-    return sorted(frame.groupby("source").sample(n=per_source, random_state=seed).index.tolist())
+    return frame.groupby("source", sort=False).head(per_source).index.tolist()
 
 
 def write_sample(cfg: PipelineConfig, output_dir: Path) -> None:
-    """Write the sampled train/test CSVs and the matching submission template to ``output_dir``.
+    """Write the first ``n_rows // 4`` rows of each source of the train/test CSVs, plus the
+    matching submission template, to ``output_dir``.
 
     Values are copied as raw strings, so stages read exactly the numbers of the full files.
     """
     assert cfg.n_rows is not None
     for split, name in SPLIT_FILES.items():
-        # Two passes: the sampled positions come from two light columns; then only those rows are parsed.
+        # Two passes: the positions come from two light columns; then only those rows are parsed.
         index = pd.read_csv(cfg.data_dir / name, usecols=["id", "source"], dtype=str, keep_default_na=False)
-        positions = sample_positions(index["source"], cfg.n_rows, cfg.seed)
+        positions = first_positions(index["source"], cfg.n_rows)
         lines = {position + 1 for position in positions}  # line 0 is the header
         sample = pd.read_csv(
             cfg.data_dir / name, dtype=str, keep_default_na=False, skiprows=lambda line: line != 0 and line not in lines
@@ -81,7 +82,7 @@ def write_sample(cfg: PipelineConfig, output_dir: Path) -> None:
         if not sample["id"].tolist() == index["id"].iloc[positions].tolist():
             raise ValueError(f"sampled rows of {name} do not match their positions (multi-line records?)")
         sample.to_csv(output_dir / name, index=False)
-        print(f"  sampled {len(sample)} of {len(index)} rows from {name}", flush=True)
+        print(f"  kept the first rows of each source: {len(sample)} of {len(index)} rows from {name}", flush=True)
         if split == "test":
             template = pd.read_csv(cfg.data_dir / TEMPLATE_FILE, dtype=str, keep_default_na=False)
             template[template["id"].isin(set(sample["id"]))].to_csv(output_dir / TEMPLATE_FILE, index=False)

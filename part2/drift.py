@@ -22,7 +22,8 @@ and LaTeX macros in reports/part2/numbers.tex (drift results plus the
 headline numbers of ``deck.json``, so the White Book never hand-copies a
 number), plus a compact eta-squared figure for the White Book.
 
-    uv run python part2/drift.py
+    uv run python part2/drift.py            # full analysis
+    uv run python part2/drift.py --wb-only  # White Book figures/macros only
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parent))
-from build_deck import CHAMBER_COLORS, CHAMBERS, MIN_LOG_WORDS  # noqa: E402
+from build_deck import CHAMBER_COLORS, CHAMBERS, MIN_CARD_N, MIN_LOG_WORDS  # noqa: E402
 
 OUT = Path("part2/outputs")
 FIG = OUT / "figures"
@@ -159,13 +160,11 @@ def regime_breaks(panel: pd.DataFrame) -> list[dict]:
     return breaks
 
 
-def figures(result: dict, panels: dict[str, pd.DataFrame]) -> None:
-    FIG.mkdir(parents=True, exist_ok=True)
+def decomposition_figure(result: dict, figsize: tuple[float, float], stem: str, png: bool = False) -> None:
+    """Trend decomposition: slope a/b/c per chamber with bootstrap CI."""
     plt.rcParams.update({"font.size": 8, "axes.spines.top": False, "axes.spines.right": False})
     order = list(CHAMBERS)
-
-    # Trend decomposition: slope a/b/c per chamber with bootstrap CI
-    fig, ax = plt.subplots(figsize=(3.4, 2.1))
+    fig, ax = plt.subplots(figsize=figsize)
     specs = [("a", "raw trend", "#9dc8f7"), ("b", "+ length & topic", "#4a90e2"), ("c", "+ protocol", "#1b3f7a")]
     x = np.arange(len(order))
     for k, (spec, label, color) in enumerate(specs):
@@ -178,9 +177,18 @@ def figures(result: dict, panels: dict[str, pd.DataFrame]) -> None:
     ax.set_ylabel("arousal change\n(speech SD / decade)")
     ax.legend(frameon=False, fontsize=6.5, loc="lower center", bbox_to_anchor=(0.5, 0.98), ncol=3, handlelength=1, columnspacing=0.8)
     fig.tight_layout(pad=0.3)
-    fig.savefig(FIG / "drift_decomposition.pdf")
-    fig.savefig(FIG / "drift_decomposition.png", dpi=200)
+    fig.savefig(FIG / f"{stem}.pdf")
+    if png:
+        fig.savefig(FIG / f"{stem}.png", dpi=200)
     plt.close(fig)
+
+
+def figures(result: dict, panels: dict[str, pd.DataFrame]) -> None:
+    FIG.mkdir(parents=True, exist_ok=True)
+    plt.rcParams.update({"font.size": 8, "axes.spines.top": False, "axes.spines.right": False})
+    order = list(CHAMBERS)
+
+    decomposition_figure(result, (3.4, 2.1), "drift_decomposition", png=True)
 
     # Small multiples: arousal vs protocol features, z within chamber
     fig, axes = plt.subplots(1, len(order), figsize=(7.0, 1.6), sharey=True)
@@ -232,6 +240,8 @@ def deck_numbers() -> list[str]:
         "nSpeeches": f"{deck['corpus']['speeches'] / 1e6:.2f}",
         "nSpeechesLong": f"{deck['corpus']['speeches_30w']:,}".replace(",", "{,}"),
         "nCards": str(len(deck["cards"])),
+        "nTagged": f"{deck['corpus']['tagged']:,}".replace(",", "{,}"),
+        "minCardN": str(MIN_CARD_N),
     }
     # the Senat trap: coolest heat and loudest shouting, counted per topic
     cards = pd.DataFrame([{"chamber": c["chamber"], "topic": c["topic"], **c["stats"]} for c in deck["cards"]])
@@ -239,6 +249,7 @@ def deck_numbers() -> list[str]:
     loudest = cards.loc[cards.groupby("topic")["shouting"].idxmax(), "chamber"]
     combative = cards.loc[cards.groupby("topic")["fight"].idxmax(), "chamber"]
     hedger = cards.loc[cards.groupby("topic")["hedging"].idxmax(), "chamber"]
+    fightest_topic = cards.loc[cards.groupby("chamber")["fight"].idxmax(), "topic"]
     gloomiest = cards.loc[cards.groupby("chamber")["sunshine"].idxmin(), "topic"]
     macro.update(
         {
@@ -247,6 +258,7 @@ def deck_numbers() -> list[str]:
             "senatLoudest": str(int((loudest == "senat").sum())),
             "usFight": str(int((combative == "us_congress").sum())),
             "hocHedge": str(int((hedger == "uk_commons").sum())),
+            "defenceFight": str(int((fightest_topic == "Defence & world").sum())),
             "immigrationGloomiest": str(int((gloomiest == "Immigration").sum())),
         }
     )
@@ -260,11 +272,14 @@ def eta_figure() -> None:
     """Compact protocol-vs-mood bar chart for the one-page White Book."""
     deck = json.loads((OUT / "deck.json").read_text(encoding="utf-8"))
     frame = pd.DataFrame(deck["analysis"]).sort_values("eta2")
-    fig, ax = plt.subplots(figsize=(3.4, 2.3))
+    plt.rcParams.update({"font.size": 8, "axes.spines.top": False, "axes.spines.right": False})
+    fig, ax = plt.subplots(figsize=(3.4, 1.5))
     colors = ["#ec4647" if k == "protocol" else "#257de0" for k in frame["kind"]]
     ax.barh(frame["label"], frame["eta2"] * 100, color=colors, height=0.65)
     ax.set_xlabel("% of variance explained by the chamber ($\\eta^2$)")
-    ax.tick_params(axis="y", labelsize=6.5)
+    ax.tick_params(axis="y", labelsize=5.5, length=1.5, pad=1)
+    ax.tick_params(axis="x", labelsize=6.5)
+    ax.xaxis.label.set_size(7)
     from matplotlib.patches import Patch
 
     ax.legend(
@@ -273,6 +288,49 @@ def eta_figure() -> None:
     )
     fig.tight_layout(pad=0.3)
     fig.savefig(FIG / "wb_protocol_vs_mood.pdf")
+    plt.close(fig)
+
+
+TOPIC_SHORT = {
+    "Climate & energy": "Climate", "Defence & world": "Defence", "Democracy": "Democracy",
+    "Digital & AI": "Digital", "Economy & jobs": "Economy", "Europe": "Europe", "Health": "Health",
+    "Immigration": "Immigr.", "Pensions & welfare": "Pensions", "Public finances": "Finances",
+}
+
+
+def wb_heatmaps() -> None:
+    """Fight and hedging percentiles per chamber x topic, best cell outlined.
+
+    Fight: the top topic of each chamber (row max). Hedging: the top chamber
+    of each topic (column max). Matches the two claims of White Book 1.3.
+    """
+    from matplotlib.patches import Rectangle
+
+    deck = json.loads((OUT / "deck.json").read_text(encoding="utf-8"))
+    cards = pd.DataFrame([{"chamber": c["chamber"], "topic": c["topic"], **c["stats"]} for c in deck["cards"]])
+    rows, cols = list(CHAMBERS), deck["topics"]
+    plt.rcParams.update({"font.size": 7})
+    fig, axes = plt.subplots(1, 2, figsize=(7.1, 1.4), sharey=True)
+    for ax, (stat, title, axis) in zip(axes, [("fight", "Fight: most combative topic of each chamber", 1),
+                                              ("hedging", "Hedging: most hedging chamber on each topic", 0)]):
+        grid = cards.pivot(index="chamber", columns="topic", values=stat).reindex(index=rows, columns=cols).to_numpy()
+        ax.imshow(grid, cmap="Blues", vmin=0, vmax=130, aspect="auto")
+        for i in range(grid.shape[0]):
+            for j in range(grid.shape[1]):
+                ax.text(j, i, f"{grid[i, j]:.0f}", ha="center", va="center", fontsize=6,
+                        color="white" if grid[i, j] > 75 else "#191919")
+        best = grid.argmax(axis=axis)
+        cells = [(i, best[i]) for i in range(len(rows))] if axis == 1 else [(best[j], j) for j in range(len(cols))]
+        for i, j in cells:
+            ax.add_patch(Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, ec="#ec4647", lw=1.3))
+        ax.set_xticks(range(len(cols)), [TOPIC_SHORT.get(t, t) for t in cols], rotation=35, ha="right", fontsize=6)
+        ax.set_yticks(range(len(rows)), [CHAMBERS[s]["short"] for s in rows])
+        ax.tick_params(length=0)
+        for side in ax.spines.values():
+            side.set_visible(False)
+        ax.set_title(title, fontsize=7, loc="left")
+    fig.tight_layout(pad=0.2, w_pad=0.8)
+    fig.savefig(FIG / "wb_heatmaps.pdf")
     plt.close(fig)
 
 
@@ -299,6 +357,13 @@ def write_tex(result: dict) -> None:
 
 
 def main() -> None:
+    if "--wb-only" in sys.argv:  # White Book figures + macros from saved drift.json
+        result = json.loads((OUT / "drift.json").read_text(encoding="utf-8"))
+        eta_figure()
+        wb_heatmaps()
+        decomposition_figure(result, (3.4, 1.4), "wb_drift")
+        write_tex(result)
+        return
     data = pd.read_pickle(OUT / "speeches.pkl")
     data = data.dropna(subset=["arousal", "valence", "year"])
     data = data[data["log_n_words"] >= MIN_LOG_WORDS]
@@ -342,6 +407,8 @@ def main() -> None:
     (OUT / "drift.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     figures(result, panels)
     eta_figure()
+    wb_heatmaps()
+    decomposition_figure(result, (3.4, 1.4), "wb_drift")
     write_tex(result)
     for s, c in result["chambers"].items():
         print(s, "yearly slopes:", {k: round(v, 2) for k, v in c["yearly_slope"].items()})
