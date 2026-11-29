@@ -1,0 +1,107 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[margin=1.5cm,columnsep=0.6cm]{geometry}
+\input{../common/preamble}
+\input{numbers}
+\graphicspath{{./}}
+\setlength{\parskip}{0pt}
+\setlength{\textfloatsep}{6pt}
+\setlength{\abovecaptionskip}{2pt}
+\usepackage{titlesec}
+\usepackage{flushend}
+\titlespacing*{\section}{0pt}{5pt}{2pt}
+\titleformat*{\section}{\normalsize\bfseries\color{accent}}
+\renewcommand{\paragraph}[1]{\textbf{#1}\ }
+\pagestyle{empty}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+
+\title{\vspace{-1.4cm}\Large\bfseries Borrowed Ears: Unsupervised Valence and Arousal for Bilingual Parliamentary Speech from Human-Rated Proxies\vspace{-0.25cm}}
+\author{Team 37 \textperiodcentered{} Hi!ckathon 2026, Part 1}
+\date{\vspace{-0.9cm}}
+
+\begin{document}
+\maketitle
+
+\noindent\textbf{Abstract.} We must score the valence and arousal of French (Assemblée, Sénat) and English (House of Commons, US Congress) speeches with no labels, no pretrained models and CPU only. Our answer is to \emph{borrow human ears}: train small models on resources where people did rate emotion (EmoBank sentences, NRC-VAD words, ParlaSent parliamentary sentences) and transfer them to the debates through features that put both languages on one English scale. Offline checks on held-out human ratings, never the leaderboard, set every weight. Our best submission reaches a leaderboard CCC of 0.56 (valence) and 0.51 (arousal), up from 0.32 for a lexicon baseline.
+
+\section{Problem and constraints}
+Each speech gets two continuous scores, valence (negative--positive) and arousal (calm--excited), evaluated with Lin's concordance correlation coefficient (CCC)~\cite{lin1989ccc}, which punishes errors in correlation \emph{and} in scale. The rules forbid pretrained language models, paid tools, GPUs and AutoML, and submissions are scarce. Two consequences shape the method: (i) every model is trained from scratch on CPU; (ii) model selection must happen offline, on data with human labels.
+
+\section{Method}
+\paragraph{One English scale.} The organizers computed their NRC-VAD~\cite{mohammad2018nrcvad} lexicon (\texttt{nrc\_*}) and contextual (\texttt{ctx\_*}) features on an English translation of \emph{every} speech. We re-implemented these formulas from the feature dictionary so that they can be computed on any English sentence (``portable features''); on competition rows the recomputed features match the shipped ones with median $r=\fidelityMedian$ over \fidelityN{} columns. Length-dependent features and features anchored on ``!''/``?'' are excluded from transfer: French transcripts use ``!'' as a transcription convention, which inflated French arousal variance about $4\times$.
+
+\begin{figure}[b]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=3mm and 3.5mm,
+  box/.style={draw=accent, rounded corners=2pt, fill=soft, align=center, inner sep=2.5pt, minimum height=7mm},
+  hum/.style={box, fill=emotion!15, draw=emotion},
+  arr/.style={-{Stealth[length=1.6mm]}, accent, thick}]
+\node[hum, text width=23mm] (h) {\textbf{Human ratings}\\EmoBank sentences,\\NRC-VAD words,\\ParlaSent (UK parl.)};
+\node[box, right=of h, text width=23mm] (t) {\textbf{Teachers}\\lexicon, portable Ridge\\/ LightGBM, TF-IDF,\\Word2Vec};
+\node[box, right=of t, text width=20mm] (c) {\textbf{Combine}\\calibrate, NNLS /\\stack on human\\labels};
+\node[box, below=4mm of t, text width=23mm] (en) {\textbf{EN speeches}\\scored directly,\\per sentence};
+\node[box, below=4mm of h, text width=23mm] (fr) {\textbf{FR speeches}\\translation-side bridge,\\aligned Word2Vec};
+\node[box, below=4mm of c, text width=20mm, fill=accent!85, text=white] (o) {\textbf{Submission}\\EmoBank-dev\\mean/std};
+\draw[arr] (h) -- (t); \draw[arr] (t) -- (c);
+\draw[arr] (t) -- (en); \draw[arr] (t.south west) -- (fr.north east);
+\draw[arr] (en) -- (o); \draw[arr] (c) -- (o);
+\draw[arr] (fr.south) -- ++(0,-2.5mm) -| ([xshift=-4mm]o.south);
+\end{tikzpicture}
+\caption{Pipeline. Every weight is fitted on human labels (EmoBank dev, ParlaSent), never on the leaderboard.}
+\label{fig:pipeline}
+\end{figure}
+
+\paragraph{Teachers trained on human ratings.} On EmoBank~\cite{buechel2017emobank} (10k English sentences rated for valence and arousal) we train: Ridge and LightGBM~\cite{ke2017lightgbm} on portable features; a word TF-IDF Ridge; and a Ridge on Word2Vec~\cite{mikolov2013w2v} vectors trained on the competition text, with French and English spaces aligned by orthogonal Procrustes~\cite{smith2017procrustes} on \alignAnchors{} NRC bilingual pairs (mean anchor cosine \alignBefore{}$\to$\alignAfter). Each component is affinely calibrated on EmoBank dev; non-negative weights (NNLS) are then fitted on dev labels (v4).
+
+\paragraph{Reaching French text.} TF-IDF reads English only. A LightGBM ``bridge'' learns, on English rows, to predict the TF-IDF score from translation-side organizer features, then predicts French rows (held-out English groups: $r=\bridgeRV$ valence, $\bridgeRA$ arousal). An \emph{English rehearsal} replays the French situation on English rows the bridge never saw: the blend with the bridge correlates $r=\rehearsalBridgeV/\rehearsalBridgeA$ (V/A) with the blend using real TF-IDF, against $\rehearsalNoneV/\rehearsalNoneA$ without TF-IDF.
+
+\paragraph{Complementary versions.} The leaderboard showed that v3 (native French, negation-aware sentence lexicon) wins valence while v4 (EmoBank blend) wins arousal. v5 averages the standardised v3 and v4 valence with an \emph{a-priori} equal share and keeps v4 arousal; v6 scores the EmoBank components per sentence and word-weights them per speech, matching the ``chunks weighted mean'' target. v7 replaces the blend with a teacher stacked on 5-fold out-of-fold predictions (word+char TF-IDF, SIF~\cite{arora2017sif} Word2Vec, portable LightGBM with within-source punctuation percentiles). v8 re-weights valence on \emph{parliamentary} human labels: ParlaSent~\cite{mochtak2023parlasent} UK sentences (6 sentiment levels, used as labels, not as a model) fit a non-negative stack of v3, the v7 teacher and an in-domain TF-IDF Ridge. All outputs are rescaled to EmoBank dev mean/std.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_scores.pdf}
+\caption{(a) EmoBank test CCC (never used for fitting) of single components and of the combined teachers: combining views helps both axes, arousal most. (b) Leaderboard CCC per submitted version (–: axis not submitted). Offline gains on EmoBank do not always transfer (v7 arousal), which is why the leaderboard only arbitrates between whole versions.}
+\label{fig:scores}
+\end{figure*}
+
+\section{Evaluation protocol}
+Three offline checks, all on human or held-out data: \textbf{EmoBank test} (sentence-level, nothing fitted on it); \textbf{ParlaSent held-out} (2{,}600 random UK parliamentary sentences, valence only); and the \textbf{English rehearsal} for the French path. The leaderboard is used \emph{only to choose between complete versions}: no weight, scale or threshold is fitted to leaderboard scores. Two early diagnostic probes of the target scale were submitted; judging that exploiting them could breach Art.~7\,bis\,(v), we deleted them and nothing in the pipeline uses their results.
+
+\section{Results}
+\Cref{fig:scores} and \cref{tab:versions} summarise the path. On EmoBank test, the NRC lexicon alone reaches CCC \lexV/\lexA{} (V/A); single learned components reach about 0.5/0.25; the v4 NNLS blend \blendV/\blendA{} and the v7 stacked teacher \teacherV/\teacherA. On the leaderboard, v6 is our best (0.56/0.51).
+
+\begin{table}[h]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Ver. & Key idea & Offline check & LB V / A\\
+\midrule
+v2 & NRC lexicon + XGBoost & -- & 0.32 / --\\
+v3 & native FR sentence lexicon & -- & 0.55 / 0.35\\
+v4 & EmoBank NNLS blend + bridge & EB \blendV/\blendA & 0.50 / 0.48\\
+v6 & v3$\oplus$v4 valence, per-sentence & -- & \textbf{0.56 / 0.51}\\
+v7 & stacked teacher & EB \teacherV/\teacherA & -- / 0.48\\
+v8 & ParlaSent-weighted valence & PS $r$=\parlaStack & pending\\
+\bottomrule
+\end{tabular}
+\caption{Versions. EB: EmoBank test CCC; PS: ParlaSent held-out Pearson $r$.}
+\label{tab:versions}
+\end{table}
+
+\paragraph{Findings.} \textbf{(1) Breadth beats depth.} No single view exceeds 0.51 valence on EmoBank; combining lexicon, bag-of-words, embeddings and structured features gives the largest jumps. \textbf{(2) Domain matters for valence.} EmoBank gave the lexicon zero valence weight, yet the lexicon-heavy v3 won on the leaderboard. ParlaSent reproduces the leaderboard's ordering (v3 $>$ v4, v6 $\approx$ v3), and its stack beats every component on held-out parliamentary sentences ($r=\parlaStack$ vs \parlaVthree{} for v3 and \parlaTeacher{} for the teacher). \textbf{(3) Arousal is fragile across languages.} The stronger v7 teacher (\teacherA{} on EmoBank) scored \emph{lower} on the leaderboard: French arousal had $\fenRatioA\times$ the English spread, a sign that punctuation habits leak into arousal (studied in Part~2). \textbf{(4) No regressor on top.} A gradient-boosting ``student'' on our own targets reproduced them ($r=\regSelfR$) and scored below the direct blend on EmoBank (\regV/\regA), so we submit the direct scores.
+
+\section{Discussion}
+Three lessons generalise beyond this leaderboard. \textbf{Choose the proxy by domain:} a general-purpose emotion corpus mis-weighted valence for parliamentary speech; a small in-domain labelled set (ParlaSent) corrected it and agreed with the hidden target. \textbf{Treat transcription as a confound:} ``!'' and applause notes are written by transcribers, not speakers; features built on them made French debates look excited. Excluding them, or converting them to within-source percentiles (v7), is the price of comparing chambers. \textbf{Select offline, arbitrate online:} with scarce submissions, every choice we made from human-labelled checks held up, and the leaderboard was needed only to pick between whole versions. The same portable models give Part~2 its common yardstick: because they read only translation-side features, they score a fifth chamber (the Italian Camera) without retraining.
+
+\section{Limitations}
+EmoBank is written English prose: agreement on it does not validate French rows or speech-level aggregation. The organizers' tokenizer and cue lists are unpublished, so portable features only approximate theirs. The final scale borrows EmoBank's mean/std, which CCC rewards only if the hidden target is similar. Lexicon and annotator biases carry into the scores. Word2Vec with several workers is not deterministic (arousal $r\approx0.96$ between reruns).
+
+\paragraph{Reproducibility.} \texttt{uv run python run\_pipeline.py -{}-chunked -{}-teacher-v7 -{}-parlasent-v8} rebuilds every version on CPU in about 30 min; every number in this paper is generated from the pipeline's JSON reports.
+
+{\footnotesize
+\setlength{\bibsep}{0pt}
+\bibliographystyle{abbrvnat}
+\bibliography{../refs}
+}
+\end{document}
