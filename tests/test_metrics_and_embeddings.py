@@ -1,8 +1,10 @@
+"""Metrics, calibration and the Procrustes alignment."""
+
 import unittest
 
 import numpy as np
 
-from hickathon_team37.embeddings import orthogonal_procrustes, unit_normalize
+from hickathon_team37.models.embeddings import orthogonal_procrustes, unit_normalize
 from hickathon_team37.metrics import (
     apply_affine,
     ccc,

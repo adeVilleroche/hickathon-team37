@@ -8,11 +8,15 @@ variant. Sentences are combined per speech with hit or length weights.
 
 The leaderboard diagnosis showed hidden valence rewarding exactly this signal
 for French: the 0.55 submission's French valence was this ``v2`` score (r = 0.97).
+In v8 the ``v2`` valence feeds the v3 recipe (``models.v3_recipe``) and, through
+it, the ParlaSent stack.
+
+Lexicons are loaded into module globals by :func:`init_worker`, so that
+:func:`score_frame` can score batches in parallel worker processes.
 """
 
 from __future__ import annotations
 
-import argparse
 import math
 import re
 from concurrent.futures import ProcessPoolExecutor
@@ -23,14 +27,11 @@ import numpy as np
 import pandas as pd
 import snowballstemmer
 
+from hickathon_team37.config import PipelineConfig
+from hickathon_team37.data import SOURCE_LANGUAGE, load_columns
+from hickathon_team37.text import sentence_chunks, strip_accents
+
 WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]+")
-SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|\n+")
-SOURCE_LANGUAGE = {
-    "assemblee": "fr",
-    "senat": "fr",
-    "uk_commons": "en",
-    "us_congress": "en",
-}
 WINDOW_SIZE = 100
 WEIGHTS = ("uniform", "len", "hit", "int", "sal", "rel")
 TARGET_COLUMNS = ("proxy_valence", "proxy_arousal")
@@ -146,16 +147,12 @@ _FR_LEXICON: dict[str, tuple[float, float]] | None = None
 
 @lru_cache(maxsize=200000)
 def normalized_french(word: str) -> str:
-    import unicodedata
-
-    decomposed = unicodedata.normalize("NFD", word)
-    stripped = "".join(
-        char for char in decomposed if unicodedata.category(char) != "Mn"
-    )
-    return FR_STEMMER.stemWord(stripped.lower())
+    """Accent-free Snowball stem, the key of the French lexicon."""
+    return FR_STEMMER.stemWord(strip_accents(word).lower())
 
 
 def load_english_lexicon(lexicon_dir: Path) -> dict[str, tuple[float, float]]:
+    """NRC-VAD v2.1 as ``word -> (valence, arousal)`` in [0, 1]."""
     path = (
         lexicon_dir
         / "NRC-VAD-Lexicon-v2.1"
@@ -182,6 +179,7 @@ def load_english_lexicon(lexicon_dir: Path) -> dict[str, tuple[float, float]]:
 
 
 def load_french_lexicon(lexicon_dir: Path) -> dict[str, tuple[float, float]]:
+    """French NRC-VAD (v1) keyed by accent-free Snowball stem, ``-> (valence, arousal)`` in [0, 1]."""
     path = (
         lexicon_dir
         / "NRC-VAD-Lexicon"
@@ -208,21 +206,20 @@ def load_french_lexicon(lexicon_dir: Path) -> dict[str, tuple[float, float]]:
 
 
 def init_worker(lexicon_dir: str) -> None:
+    """Load both lexicons into this process (also the initializer of worker processes)."""
     global _EN_LEXICON, _FR_LEXICON
     directory = Path(lexicon_dir)
     _EN_LEXICON = load_english_lexicon(directory)
     _FR_LEXICON = load_french_lexicon(directory)
 
 
-def tokenize(text: str) -> list[str]:
+def lexicon_tokens(text: str) -> list[str]:
+    """Word tokens with case and accents kept (French stemming needs them)."""
     return WORD_RE.findall(text)
 
 
-def sentence_chunks(text: str) -> list[str]:
-    return [part.strip() for part in SENTENCE_RE.split(text) if part.strip()]
-
-
 def window_chunks(tokens: list[str]) -> list[list[str]]:
+    """Consecutive windows of ``WINDOW_SIZE`` tokens."""
     return [
         tokens[start : start + WINDOW_SIZE]
         for start in range(0, len(tokens), WINDOW_SIZE)
@@ -253,15 +250,8 @@ def score_tokens(
     return valence, arousal, n_words, n_hits, intensity, n_hits / max(n_words, 1)
 
 
-def _strip_accents(value: str) -> str:
-    import unicodedata
-
-    decomposed = unicodedata.normalize("NFD", value)
-    return "".join(char for char in decomposed if unicodedata.category(char) != "Mn")
-
-
 def _cue_lookup(cues: set[str]) -> set[str]:
-    return {_strip_accents(cue.lower()) for cue in cues}
+    return {strip_accents(cue.lower()) for cue in cues}
 
 
 def modified_token_scores(
@@ -276,7 +266,7 @@ def modified_token_scores(
     lexicon = _FR_LEXICON if language == "fr" else _EN_LEXICON
     if lexicon is None:
         raise RuntimeError("Lexicon worker not initialized")
-    normalized = [_strip_accents(token.lower()) for token in tokens]
+    normalized = [strip_accents(token.lower()) for token in tokens]
     raw = [
         lexicon.get(normalized_french(token) if language == "fr" else token.lower())
         for token in tokens
@@ -443,6 +433,7 @@ def aggregate_chunks(
 
 
 def build_row(identifier: int, source: str, text: str) -> dict[str, float | int | str]:
+    """All lexicon scores of one speech; ``proxy_*_v2`` are the negation-aware ones used downstream."""
     try:
         language = SOURCE_LANGUAGE[source]
     except KeyError as exc:
@@ -450,7 +441,7 @@ def build_row(identifier: int, source: str, text: str) -> dict[str, float | int 
             f"Unsupported source {source!r}; add an explicit language mapping"
         ) from exc
 
-    sentences = [tokenize(sentence) for sentence in sentence_chunks(text)]
+    sentences = [lexicon_tokens(sentence) for sentence in sentence_chunks(text)]
     sentence_scores = [
         score
         for tokens in sentences
@@ -463,7 +454,7 @@ def build_row(identifier: int, source: str, text: str) -> dict[str, float | int 
     ]
     window_scores = [
         score
-        for window in window_chunks(tokenize(text))
+        for window in window_chunks(lexicon_tokens(text))
         if (score := score_tokens(window, language)) is not None
     ]
 
@@ -532,21 +523,14 @@ def score_frame(frame: pd.DataFrame, lexicon_dir: Path, workers: int, batch_size
     return scored
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Score the test split with the native-language sentence lexicon.")
-    parser.add_argument("--data-dir", type=Path, default=Path("data"))
-    parser.add_argument("--lexicon-dir", type=Path, default=Path("data/lexicons"))
-    parser.add_argument("--output", type=Path, default=Path("outputs/components/sentence_lexicon_test.csv"))
-    parser.add_argument("--workers", type=int, default=12)
-    parser.add_argument("--max-rows", type=int, default=None)
-    args = parser.parse_args()
-    frame = pd.read_csv(args.data_dir / "x_test_final.csv", usecols=["id", "source", "clean_text"], nrows=args.max_rows)
-    scored = score_frame(frame, args.lexicon_dir, args.workers)
+OUTPUT_FILE = "sentence_lexicon_test.csv"
+
+
+def run(cfg: PipelineConfig) -> None:
+    """Stage ``sentence_lexicon``: score every test speech, write ``sentence_lexicon_test.csv``."""
+    output_dir = cfg.stage_dir("sentence_lexicon")
+    frame = load_columns(cfg, "test", ["id", "source", "clean_text"])
+    scored = score_frame(frame, cfg.lexicon_dir, cfg.workers)
     columns = ["id", "source", "sent_coverage", *(c for pair in COMPONENT_COLUMNS.values() for c in pair)]
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    scored[columns].to_csv(args.output, index=False)
-    print(f"wrote {args.output} rows={len(scored)}", flush=True)
-
-
-if __name__ == "__main__":
-    main()
+    scored[columns].to_csv(output_dir / OUTPUT_FILE, index=False)
+    print(f"  wrote {OUTPUT_FILE} rows={len(scored)}", flush=True)

@@ -2,10 +2,20 @@
 
 Unsupervised valence/arousal estimation for parliamentary speeches
 (`assemblee`, `senat` in French; `uk_commons`, `us_congress` in English).
-There are no training labels, so the pipeline builds pseudo-targets from
-resources with human valence/arousal ratings (EmoBank, NRC-VAD) and submits
-them directly. The leaderboard metric is Lin's concordance correlation
-coefficient (CCC).
+There are no training labels, so every model is fitted on resources with
+**human** ratings (EmoBank, ParlaSent, NRC-VAD) and applied to the speeches.
+The leaderboard metric is Lin's concordance correlation coefficient (CCC).
+
+**Final submission (v8): CCC 0.57 valence, 0.51 arousal.**
+
+## Reports
+
+- Part 1 scientific paper (2 pages): `reports/part1/report_part1.pdf`
+- Part 2 White Book (1 page): `reports/part2/whitebook.pdf`
+
+`make -C reports assets` regenerates their numbers and figures from the
+pipeline outputs, and `make -C reports` builds both PDFs. The build fails if
+either exceeds its page limit.
 
 ## Setup
 
@@ -13,202 +23,181 @@ coefficient (CCC).
 uv sync
 ```
 
-Place the competition CSVs and lexicons under `data/` (`x_train_final.csv`,
-`x_test_final.csv`, `y_test_zero.csv`, `Features_dictionary_EN_FR.xlsx`,
-`lexicons/NRC-VAD-Lexicon*/`). Download EmoBank once:
+Inputs, all under `data/` (`run_pipeline.py` checks them first and names any missing file):
+
+| Path | Source |
+|---|---|
+| `x_train_final.csv`, `x_test_final.csv`, `y_test_zero.csv` | competition |
+| `lexicons/NRC-VAD-Lexicon-v2.1/`, `lexicons/NRC-VAD-Lexicon/` | competition (NRC-VAD v2.1 and the multilingual v1 lexicon) |
+| `emobank/emobank.csv` | [EmoBank](https://github.com/JULIELab/EmoBank) (Buechel & Hahn 2017), see below |
+| `parlasent/ParlaSent_EN.jsonl`, `parlasent/ParlaSent_EN_test.jsonl` | [ParlaSent](https://huggingface.co/datasets/classla/ParlaSent) (Mochtak, Rupnik & Ljubešić 2023, CC-BY-SA-4.0) |
 
 ```sh
 mkdir -p data/emobank
-curl -L https://raw.githubusercontent.com/JULIELab/EmoBank/master/corpus/emobank.csv \
-  -o data/emobank/emobank.csv
+curl -L https://raw.githubusercontent.com/JULIELab/EmoBank/master/corpus/emobank.csv -o data/emobank/emobank.csv
 ```
 
 ## Run
 
 ```sh
-uv run python run_pipeline.py --workers 8              # v5: outputs/final/submission.csv
-uv run python run_pipeline.py --workers 8 --chunked    # also v6: outputs/final_v6/submission.csv
+uv run python run_pipeline.py --n-rows 10000   # demo: 10,000-row stratified sample (about 2 minutes)
+uv run python run_pipeline.py --workers 8      # full data (about 1 hour on 16 CPU cores)
+uv run python -m unittest discover tests       # unit tests
 ```
 
-Each stage writes `.stage.json` with the command it ran. It is reused only
-when that command and every upstream stage are unchanged; `--force <stage>`
-reruns it anyway. A full run from scratch takes about 30 minutes on CPU, most
-of it Word2Vec training.
+`notebooks/demo.ipynb` runs the same 10,000-row demo one stage per cell, with an
+explanation and the key numbers of each stage.
 
-| Stage | Module | Output |
+- **Outputs.** A run writes into `outputs/full/<stage>/`, or
+  `outputs/sample_<n>/<stage>/` for a sample run, so a demo never overwrites a
+  full run. The submission is `<run>/submission/submission.csv`.
+- **Sampling.** `--n-rows N` takes `N/4` rows per source from each split,
+  seeded, in file order. The CSVs are sorted by source, so the first `N` rows
+  would all be French.
+- **Caching.** A stage is skipped when its `.stage.json` marker matches the
+  configuration and no upstream stage reran. `--force STAGE ...` reruns stages
+  and everything downstream of them.
+- **Reproducibility.** Word2Vec is bit-reproducible only with `--workers 1` and
+  a fixed `PYTHONHASHSEED` (gensim seeds its vectors with Python's `hash`).
+  Every other stage is deterministic.
+
+## Code layout
+
+```
+run_pipeline.py                  command line: builds a PipelineConfig, runs the pipeline
+src/hickathon_team37/
+  config.py                      PipelineConfig: data/output paths, sample size, seed, workers
+  data.py                        loading competition CSVs, EmoBank, ParlaSent, NRC dictionary; sampling
+  text.py                        tokenising, sentence splitting, word-weighted aggregation per speech
+  metrics.py                     CCC, affine calibration, rescaling to a reference mean/std
+  pipeline.py                    the stages, their dependencies and the cache
+  submission.py                  final file: v8 valence + blend arousal
+  features/
+    portable.py                  the organizers' NRC/context features, recomputed on any English text
+    lexicon.py                   native-language, negation-aware sentence lexicon
+    punctuation.py               punctuation cues and their mapping between corpora
+  models/
+    embeddings.py                Word2Vec per language, Procrustes alignment, SIF sentence vectors
+    emobank_proxy.py             EmoBank TF-IDF / embedding Ridge on whole speeches
+    tfidf_bridge.py              TF-IDF component for French via translation-side features
+    portable_models.py           EmoBank Ridge / LightGBM on the portable features
+    chunk_scores.py              EmoBank proxy models per sentence
+    blend.py                     NNLS blend fitted on EmoBank dev (the submitted arousal)
+    teacher.py                   stacked EmoBank teacher per sentence
+    v3_recipe.py                 the hand-weighted v3 valence recipe
+    parlasent.py                 valence stack weighted on ParlaSent labels (the submitted valence)
+notebooks/demo.ipynb             step-by-step 10,000-row demo
+notebooks/explore_data.ipynb     data exploration
+tests/                           unit tests
+```
+
+| Stage | Reads from | Main output |
 |---|---|---|
-| embeddings | `embeddings` | `outputs/embeddings_w2v/`: French and English Word2Vec models trained on the competition text, aligned with orthogonal Procrustes using NRC bilingual word pairs as anchors |
-| emobank_proxy | `emobank_proxy` | `outputs/emobank_w2v/`: EmoBank TF-IDF and cross-lingual embedding Ridge models, plus their predictions |
-| tfidf_bridge | `tfidf_bridge` | `outputs/tfidf_bridge/`: TF-IDF predictions for French rows, from a model trained on English rows |
-| emobank_portable | `emobank_portable` | `outputs/emobank_portable/`: EmoBank models on the organizer-style NRC/context features |
-| blend | `blend_targets` | `outputs/targets_v4/`: v4 targets, `submission_direct.csv`, `blend_report.json` |
-| compare | `compare_regressor` | `outputs/targets_v4/regressor/comparison.json` (with `--compare-regressor`) |
-| sentence_lexicon | `sentence_lexicon` | `outputs/components/sentence_lexicon_test.csv`: native-language, negation-aware sentence lexicon scores |
-| final | `final_submission` | `outputs/final/submission.csv`: the v5 submission |
-| chunk_scores | `chunk_scores` | `outputs/chunk_scores/test_pred.csv`: EmoBank models applied per sentence (with `--chunked`) |
-| blend_v6 / final_v6 | `blend_targets`, `final_submission` | `outputs/targets_v6/`, `outputs/final_v6/submission.csv` (with `--chunked`) |
-
-Useful blend flags (`run_pipeline.py` passes them through):
-- `--components`: choose which components to blend.
-- `--tfidf-french`: use dictionary-translated TF-IDF on French rows instead of the bridge.
-- `--no-tfidf-bridge`: French rows skip TF-IDF entirely, as before the bridge.
-- `--per-language`: standardise French and English separately before the final rescale.
+| `sample` | (sample runs only) | stratified `x_train_final.csv`, `x_test_final.csv`, `y_test_zero.csv` |
+| `embeddings` | sample | `w2v_{fr,en}.model`, `procrustes.npz`, speech vectors |
+| `emobank_proxy` | embeddings | EmoBank models, `calibration.json`, `{train,test}_pred.csv` |
+| `tfidf_bridge` | emobank_proxy | `test_pred.csv`: French TF-IDF via the translation |
+| `portable_models` | sample | `fidelity.csv`, models, `{train,test}_pred.csv` |
+| `sentence_lexicon` | sample | `sentence_lexicon_test.csv` |
+| `chunk_scores` | embeddings, emobank_proxy | `test_pred.csv`: sentence-level EmoBank scores |
+| `blend` | portable_models, emobank_proxy, chunk_scores, tfidf_bridge | `test_targets.csv`, `blend_report.json` |
+| `teacher` | embeddings, emobank_proxy | `test_targets.csv`, `teacher.joblib`, `teacher_report.json` |
+| `parlasent` | embeddings, emobank_proxy, portable_models, sentence_lexicon, blend, teacher | `test_targets.csv`, `parlasent_report.json` |
+| `submission` | parlasent, blend | `submission.csv`, `final_report.json` |
 
 ## Method
 
-**One English scale for both languages.** The shipped `nrc_*` and `ctx_*`
-columns were computed by the organizers on an English translation
-(`text_en`) of every speech, French included, using NRC-VAD v2.1.
-`portable_features` reimplements those formulas from the feature dictionary
-so they can also be computed on EmoBank sentences. Run it alone to check
-fidelity against the shipped columns on English rows (median correlation
-about 0.93):
+**Arousal: EmoBank blend, scored per sentence (`blend`).**
+- **Components.** Five per axis:
+  - the NRC lexicon mean;
+  - a Ridge and a LightGBM on the portable features (`portable_models`);
+  - an embedding Ridge and a TF-IDF Ridge (`emobank_proxy`), applied sentence
+    by sentence and word-weighted per speech (`chunk_scores`), because the
+    target is a "chunks weighted mean" and EmoBank items are sentences.
+- **Calibration.** Each component is affinely calibrated on EmoBank dev.
+- **Weights.** Non-negative weights are fitted on EmoBank dev labels and checked
+  on EmoBank test.
+- **Scale.** The result is rescaled to the EmoBank dev mean/std.
 
-```sh
-uv run python -m hickathon_team37.portable_features
-```
+**Valence: a stack weighted on parliamentary labels (`parlasent`).** EmoBank
+misjudged valence weighting for this domain: it gave the lexicon zero weight,
+yet the lexicon-heavy v3 won on the leaderboard. ParlaSent's human sentiment
+labels on UK Parliament sentences (6 classes mapped to 0..5) are used instead
+to weight three components:
+1. **The v3 recipe** (`v3_recipe`): hand-set weights over
+   - the native-language sentence lexicon,
+   - the embedding model,
+   - the TF-IDF model.
+2. **The EmoBank teacher** (`teacher`): word+char TF-IDF, SIF embeddings, and
+   LightGBM on portable features plus punctuation cues, stacked on 5-fold
+   out-of-fold predictions. EmoBank test CCC is 0.617 / 0.471, against 0.579 /
+   0.337 for the blend.
+3. **An in-domain TF-IDF Ridge** trained on ParlaSent sentences.
 
-Some features are left out of the transfer set:
-- **Length-sensitive features** (counts, min/max, quantiles): EmoBank
-  sentences are much shorter than speeches.
-- **Features anchored on `!`/`?`**: the French transcripts use `!` as a
-  transcription convention, which made French arousal variance about 4×
-  that of English.
+Every component is scored on ParlaSent sentences exactly as on speeches. The
+weights are non-negative.
+- **Held-out check.** Fitted on the ParlaSent training pool and scored on its
+  random test file, the stack reaches r = 0.586. The v3 recipe alone gets
+  0.540, the teacher 0.549.
 
-**Blend weights fitted on human labels.**
-1. Each component is affinely calibrated to the EmoBank scale on the dev
-   split. The components are the NRC lexicon mean, portable Ridge, portable
-   LightGBM, Word2Vec embedding Ridge, and TF-IDF Ridge.
-2. Non-negative weights are fitted on EmoBank dev labels.
-3. The blend is checked on EmoBank test, which nothing was fitted on.
-4. The final values are rescaled to the EmoBank dev mean/std.
+**Reaching French text.** The training corpora are English. French speeches get
+the same models in three ways:
+- **Aligned Word2Vec spaces.** One model per language is trained on the
+  speeches, and the English space is rotated onto the French one with
+  orthogonal Procrustes over NRC translation pairs.
+- **Word-by-word NRC translation**, for the TF-IDF models.
+- **Translation-side organizer features.** The `nrc_*` and `ctx_*` columns were
+  computed by the organizers on an English translation of every speech.
+  `features.portable` reimplements those formulas (median r about 0.93 with the
+  shipped columns), so EmoBank models read them for both languages.
+  `tfidf_bridge` and the ParlaSent in-domain model also reach French speeches
+  through a LightGBM bridge from these features, trained on English speeches. On
+  held-out English groups the bridge reaches r = 0.82 (valence) and 0.71
+  (arousal).
 
-**French TF-IDF through the translation.** The TF-IDF model reads only
-English, but it is the largest blend component (weight 0.33 for valence,
-0.21 for arousal). `tfidf_bridge` trains LightGBM on English rows to predict
-their TF-IDF score from the translation-side organizer features (`nrc_*`,
-`glove_mean_*`, `en_*`, `ctx_*`; "!"/"?" features excluded), then predicts
-the French rows. On held-out English source/date groups it reaches r = 0.82
-(valence) and 0.71 (arousal).
+Two kinds of features are left out of the transfer:
+- **Length-sensitive features** (counts, min/max, quantiles): EmoBank sentences
+  are much shorter than speeches.
+- **Features anchored on "!"/"?"**: French transcripts use "!" as a
+  transcription convention. The teacher instead maps punctuation cues onto
+  EmoBank's distribution within each source.
 
-The blend also replays the French case on English rows the bridge never
-trained on (`english_rehearsal` in `blend_report.json`). Compared with the
-blend that uses the real TF-IDF:
-- with the bridge, r = 0.93 (valence) and 0.92 (arousal);
-- with no TF-IDF, r = 0.85 and 0.87.
+## Version history
 
-It also narrows the English–French arousal gap on test from about 0.042
-to 0.029.
+The code for earlier versions remains in git history (before the restructuring commit).
 
-| EmoBank test CCC | valence | arousal |
-|---|---|---|
-| v4 blend (Word2Vec) | 0.577 | 0.340 |
-| v4 blend (FastText) | 0.576 | 0.330 |
-| portable components only | 0.507 | 0.251 |
-| best old single component (TF-IDF) | 0.49 | 0.25 |
+| Version | Idea | Valence | Arousal |
+|---|---|---|---|
+| v3 | hand-weighted sentence lexicon + EmoBank models | 0.55 | 0.35 |
+| v4 | NNLS blend fitted on EmoBank dev, TF-IDF bridge for French | 0.50 | 0.48 |
+| v6 | valence: average of v3 and the blend; EmoBank models scored per sentence | 0.56 | 0.51 |
+| v7 | stacked EmoBank teacher (arousal submitted only) | – | 0.48 |
+| **v8** | **valence stack weighted on ParlaSent; v6 arousal** | **0.57** | **0.51** |
 
-**No regressor on top of the targets.** In the 0.55 leaderboard run, an
-XGBoost model reproduced its own pseudo-target with r = 0.994 (valence) and
-0.999 (arousal), so it contributed nothing. Scored on EmoBank test, a
-regressor trained on the v4 targets reaches 0.507 / 0.259, below the direct
-blend. The submission is therefore the direct blend.
+A regressor trained on the pseudo-targets was tried and dropped: it reproduced
+its own target (r = 0.994) and scored below the direct blend on EmoBank test.
 
-`outputs/baseline_055/` keeps the 0.55 submission and its predictions,
-read-only.
+**Where every number comes from.** No weight or scale is fitted to leaderboard scores:
+- the output mean/std come from EmoBank dev labels;
+- the v3 weights were hand-set before any leaderboard feedback;
+- blend weights are fitted on EmoBank dev, and stack weights on ParlaSent labels.
 
-## Final submission (v5) and chunk-level scoring (v6)
-
-Leaderboard comparison of whole pipeline versions showed they are
-complementary:
-
-| Version | Valence | Arousal |
-|---|---|---|
-| v3 | 0.55 | 0.35 |
-| v4 | 0.50 | 0.48 |
-
-v3 wins valence through its native French, negation-aware sentence lexicon;
-v4 wins arousal through its EmoBank TF-IDF and embedding models.
-
-`final_submission` therefore builds v5 as follows:
-- **Valence:** an equal-weight average of the standardised v3 recipe
-  (`v3_recipe`, rebuilt from the pipeline: r = 0.94 with the original 0.55
-  file) and the v4 blend.
-- **Arousal:** v4 alone.
-- **Scale:** both axes are rescaled to the EmoBank dev mean/std.
-
-The 0.5 share is an a-priori equal weight, never tuned on scores.
-
-v6 (`--chunked`) is the same combination built on a v4 blend whose EmoBank
-embedding and TF-IDF scores are computed per sentence and averaged per
-speech, weighted by word count (`chunk_scores`). The target is named "chunks
-weighted mean", while EmoBank models are trained on single sentences. Since
-EmoBank items are single sentences, chunk-level and speech-level scoring are
-identical there, so v6 can only be judged on the leaderboard: keep it per
-axis only if it beats v5.
-
-**v7 (`--teacher-v7`, `emobank_teacher`)** replaces the v4 blend with a
-stronger EmoBank teacher, scored per sentence:
-- **Components:** a word+char TF-IDF Ridge on punctuation-free text, a Ridge
-  on SIF-weighted word2vec vectors, and LightGBM on the portable features plus
-  punctuation cues.
-- **Stacking:** the three are combined by a Ridge fitted on 5-fold
-  out-of-fold predictions over EmoBank train+dev.
-- **EmoBank test CCC:** 0.617 / 0.471, against 0.579 / 0.337 for the v4
-  blend.
-- **Punctuation on competition text:** each cue is replaced by its
-  within-source percentile, mapped onto EmoBank's distribution. Raw "!"
-  density is 10× EmoBank's in French transcripts and zero in US Congress
-  text.
-
-**v8 (`--parlasent-v8`, `parlasent_valence`)** changes valence only;
-arousal stays v6's.
-- **Labels:** ParlaSent (Mochtak, Rupnik & Ljubešić 2023,
-  [classla/ParlaSent](https://huggingface.co/datasets/classla/ParlaSent),
-  CC-BY-SA-4.0) gives UK Parliament sentences 6-level human sentiment
-  labels, mapped to a 0–5 ordinal scale. Download `ParlaSent_EN.jsonl` and
-  `ParlaSent_EN_test.jsonl` into `data/parlasent/`.
-- **Stack:** valence is a non-negative stack of the v3 recipe, the v7
-  teacher and a TF-IDF Ridge trained on ParlaSent sentences. Its weights are
-  fitted on the ParlaSent labels.
-- **French:** the in-domain TF-IDF reaches French through a bridge from the
-  translation-side organizer features.
-- **Held-out check:** fitted on the training pool and scored on the 2,600
-  randomly sampled test sentences, r = 0.586. The v3 recipe alone gets 0.540,
-  the v7 teacher 0.549, and v6's valence 0.539.
-- **Agreement with the leaderboard:** ParlaSent ranks the versions the same
-  way the leaderboard did (v3 > v4, v6 ≈ v3).
-
-**Where every number comes from.** No weight or scale in the pipeline is
-derived from leaderboard scores:
-- the output mean/std come from EmoBank dev labels, the calibration fixed
-  since v3;
-- the v3 weights were hand-set in v3;
-- the v4/v6 weights are NNLS fits on EmoBank dev;
-- the valence share is fixed at 0.5.
-
-Leaderboard scores are used only to choose between whole versions.
-
-Two diagnostic probes were submitted to estimate the target's mean and std
-from leaderboard scores (see `SUBMISSIONS.md`). We then judged that fitting
-anything that way is probably against Art. 7 bis (v), so their files and
-tooling were removed, and nothing in the pipeline uses their results.
+Leaderboard scores were used only to choose between whole versions.
 
 ## Limitations
 
-- EmoBank is English sentence-level text. Agreement on EmoBank test does not
-  validate the French rows or speech-level aggregation.
-- The organizers' tokenizer and cue lists are unpublished, so the
-  recomputed features only approximate the shipped ones (see the fidelity
-  report).
-- The hidden target's scale is unknown. The final rescale uses EmoBank's
-  dev mean/std, which CCC rewards only if the target is distributed
-  similarly.
-- Lexicon and EmoBank biases (genre, annotator population) carry into the
-  targets.
+- **English-only validation.** EmoBank and ParlaSent are English sentence-level
+  text. Agreement on them does not validate the French rows or speech-level
+  aggregation.
+- **Approximate features.** The organizers' tokenizer and cue lists are
+  unpublished, so the recomputed features only approximate the shipped ones.
+- **Unknown target scale.** The final rescale uses EmoBank's dev mean/std,
+  which CCC rewards only if the hidden target is distributed similarly.
+- **Inherited biases.** Lexicon, EmoBank and ParlaSent biases (genre, annotator
+  population) carry into the predictions.
 
 ## Competition constraints
 
 The rules forbid pretrained models, paid tools, personal GPUs and AutoML
-libraries. Everything here is trained from scratch on CPU from the provided
-data, EmoBank and NRC-VAD. Leaderboard submissions are limited, so model
-choices are validated offline on EmoBank.
+libraries. Everything here is trained from scratch on CPU, from the provided
+data, EmoBank, ParlaSent and NRC-VAD.

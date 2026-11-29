@@ -15,8 +15,6 @@ this reimplementation matches the shipped columns on English rows.
 
 from __future__ import annotations
 
-import argparse
-import json
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -106,6 +104,7 @@ _LEXICON: dict[str, tuple[float, float, float]] | None = None
 
 
 def lexicon_path(lexicon_dir: Path) -> Path:
+    """NRC-VAD v2.1 unigram file (scores in [-1, 1])."""
     return (
         lexicon_dir
         / "NRC-VAD-Lexicon-v2.1"
@@ -116,6 +115,7 @@ def lexicon_path(lexicon_dir: Path) -> Path:
 
 
 def load_lexicon(lexicon_dir: Path) -> dict[str, tuple[float, float, float]]:
+    """NRC-VAD v2.1 as ``word -> (valence, arousal, dominance)``, rescaled to [0, 1]."""
     path = lexicon_path(lexicon_dir)
     if not path.exists():
         raise FileNotFoundError(f"Missing NRC-VAD v2.1 lexicon: {path}")
@@ -135,6 +135,7 @@ def load_lexicon(lexicon_dir: Path) -> dict[str, tuple[float, float, float]]:
 
 
 def set_lexicon(lexicon: dict[str, tuple[float, float, float]]) -> None:
+    """Install the lexicon used by :func:`compute_features` (and clear the lookup cache)."""
     global _LEXICON
     _LEXICON = lexicon
     _lookup.cache_clear()
@@ -172,6 +173,7 @@ def _runs(flags: list[bool]) -> list[int]:
 
 
 def compute_features(text: str) -> dict[str, float]:
+    """Every ``PORTABLE_COLUMNS`` feature of one English text, following the feature dictionary."""
     if _LEXICON is None:
         raise RuntimeError("Call set_lexicon() before compute_features()")
     tokens = TOKEN_RE.findall(str(text).lower())
@@ -283,16 +285,19 @@ def compute_features(text: str) -> dict[str, float]:
 
 
 def compute_frame(texts: pd.Series) -> pd.DataFrame:
+    """:func:`compute_features` for every text (NaN counts as empty)."""
     rows = [compute_features("" if pd.isna(text) else text) for text in texts]
     return pd.DataFrame(rows, columns=PORTABLE_COLUMNS, index=texts.index)
 
 
-def fidelity(data_dir: Path, rows: int, seed: int) -> pd.DataFrame:
-    """Compare recomputed features with the shipped columns on English rows."""
-    frame = pd.read_csv(
-        data_dir / "x_test_final.csv",
-        usecols=["source", "clean_text", *PORTABLE_COLUMNS],
-    )
+def fidelity(test_csv: Path, rows: int, seed: int) -> pd.DataFrame:
+    """Correlation of each recomputed feature with the shipped column, on English test rows.
+
+    The organizers' tokenizer and cue lists are unpublished, so this measures how
+    faithful the reimplementation is (median r about 0.93). Features below a
+    threshold are left out of the EmoBank models (``models.portable_models``).
+    """
+    frame = pd.read_csv(test_csv, usecols=["source", "clean_text", *PORTABLE_COLUMNS])
     english = frame[frame["source"].isin(["uk_commons", "us_congress"])]
     sample = english.sample(n=min(rows, len(english)), random_state=seed)
     recomputed = compute_frame(sample["clean_text"])
@@ -315,24 +320,3 @@ def fidelity(data_dir: Path, rows: int, seed: int) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(report)
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--data-dir", type=Path, default=Path("data"))
-    parser.add_argument("--lexicon-dir", type=Path, default=Path("data/lexicons"))
-    parser.add_argument("--rows", type=int, default=5000)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--output", type=Path, default=Path("outputs/portable_fidelity.csv"))
-    args = parser.parse_args()
-    set_lexicon(load_lexicon(args.lexicon_dir))
-    report = fidelity(args.data_dir, args.rows, args.seed)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    report.to_csv(args.output, index=False)
-    with pd.option_context("display.max_rows", None, "display.width", 160):
-        print(report.round(4).to_string(index=False))
-    print(json.dumps({"median_corr_transfer": float(report.loc[report.transfer, "corr"].median())}))
-
-
-if __name__ == "__main__":
-    main()
